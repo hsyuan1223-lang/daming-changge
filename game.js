@@ -996,6 +996,7 @@ function buildLavenderWalkerLimbs(model) {
 }
 
 // Quantize only the light-space X/Y translation so a stationary roof keeps the same shadow texels.
+const shadowOrigin = new T.Vector3();
 const lightAxis = new T.Vector3(), shadowRight = new T.Vector3(), shadowUp = new T.Vector3();
 function followSun(offset) {
   const target = sunLight.target.position.copy(player.position);
@@ -1423,6 +1424,7 @@ function pumpModels() {
     const job = modelQueue.shift(); activeModelLoads++; modelProgress();
     loadGLBNow(job.url, job.key).then(job.resolve, job.reject).finally(() => {
       activeModelLoads--; completedModelLoads++; modelProgress();
+      if (job.prio < 6) renderer.shadowMap.needsUpdate = true;
       if (scene && timeMode !== 'day') {
         clearTimeout(_timeSyncTimer);
         _timeSyncTimer = setTimeout(() => { if (scene) applyTimeToObject(scene, timeMode); }, 60);
@@ -2134,7 +2136,7 @@ function placeShopGLB(cfg) {
     }
     enlargeShop(model, cfg, 'shop_model');
     scene.add(model);
-    registerCullable(model, 170, true);
+    registerCullable(model);
     registerWalkable(model);
     // 全场景所有店铺一律启用三角形级高精度实体墙体/窗格/柜架碰撞：所有墙面均不可穿透，只能从门进、从门出
     registerSolidWalls(model);
@@ -2475,6 +2477,7 @@ function plantTaixiTreesFromGLB(protosOrModel) {
     tree.scale.setScalar(sc);
     tree.rotation.y = rot;
     scene.add(tree);
+    registerCullable(tree);
     groundShadow(scene, x, z, 5.4, 5.4, .38);
   });
 }
@@ -2490,6 +2493,7 @@ function placeShangyuanTower() {
     model.scale.setScalar(2.325);
     model.position.set(0, 0, 241.0 + STREET_EXT);
     scene.add(model);
+    registerCullable(model);
     registerWalkable(model, true);
     registerCameraOccluders(model);
     glbState.lanternTower = true;
@@ -2588,6 +2592,7 @@ function placeMingGate(url, key, zPos, rotY) {
     model.position.set(0, -0.035, zPos);
     if (rotY) model.rotation.y = rotY;
     scene.add(model);
+    registerCullable(model);
     registerWalkable(model);
     registerSolidWalls(model);
     registerCameraOccluders(model);
@@ -2616,6 +2621,7 @@ function placePlazaStalls() {
       model.rotation.y = st.rotY;
       enlargeShop(model, st, 'plaza_model');
       scene.add(model);
+      registerCullable(model);
       registerWalkable(model);
       registerSolidWalls(model);
       registerCameraOccluders(model);
@@ -2667,7 +2673,7 @@ let _haloTexGold = null, _haloTexRed = null, _puddleTex = null;
 
 const TIME_PRESETS = {
   day: {
-    fogColor: 0xe4d2b0, fogNear: 260, fogFar: 740, fogNearOv: 300, fogFarOv: 820,
+    fogColor: 0xe4d2b0, fogNear: 26, fogFar: 56, fogNearOv: 300, fogFarOv: 820,
     hemiSky: 0xfff3da, hemiGround: 0x8a7558, hemiInt: 0.55,
     sunColor: 0xffe6b8, sunInt: 0.78, sunOffset: [46, 20, -24],
     fillColor: 0xbfd0d6, fillInt: 0.25,
@@ -2679,7 +2685,7 @@ const TIME_PRESETS = {
     stars: false, moon: false, duskSun: false
   },
   dusk: {
-    fogColor: 0xd08456, fogNear: 220, fogFar: 660, fogNearOv: 260, fogFarOv: 740,
+    fogColor: 0xd08456, fogNear: 24, fogFar: 54, fogNearOv: 260, fogFarOv: 740,
     hemiSky: 0xffb87c, hemiGround: 0x4f3536, hemiInt: 0.46,
     sunColor: 0xff8a3c, sunInt: 0.92, sunOffset: [64, 12.5, 32],
     fillColor: 0x8f76ab, fillInt: 0.24,
@@ -2691,7 +2697,7 @@ const TIME_PRESETS = {
     stars: false, moon: false, duskSun: true
   },
   night: {
-    fogColor: 0x0b1224, fogNear: 195, fogFar: 610, fogNearOv: 240, fogFarOv: 700,
+    fogColor: 0x0b1224, fogNear: 22, fogFar: 52, fogNearOv: 240, fogFarOv: 700,
     hemiSky: 0x2e4678, hemiGround: 0x1d130c, hemiInt: 0.23,
     sunColor: 0x7ea6e4, sunInt: 0.25, sunOffset: [-45, 48, 58],
     fillColor: 0x273961, fillInt: 0.12,
@@ -2954,6 +2960,7 @@ function setTimeMode(forceMode) {
     sunLight.intensity = p.sunInt;
     if (player) {
       followSun(p.sunOffset);
+      renderer.shadowMap.needsUpdate = true;
     }
   }
   if (fillLight) {
@@ -2961,8 +2968,14 @@ function setTimeMode(forceMode) {
     fillLight.intensity = p.fillInt;
   }
   if (renderer) renderer.toneMappingExposure = p.exposure;
-  streetPointLights.forEach(l => { l.intensity = p.streetLightInt; });
-  if (playerAuraLight) playerAuraLight.intensity = p.playerAuraInt;
+  streetPointLights.forEach(l => {
+    l.intensity = p.streetLightInt;
+    l.visible = l.intensity > 0;
+  });
+  if (playerAuraLight) {
+    playerAuraLight.intensity = p.playerAuraInt;
+    playerAuraLight.visible = p.playerAuraInt > 0;
+  }
   if (towerGlowTop) towerGlowTop.intensity = p.towerTopInt;
   if (towerGlowFront) towerGlowFront.intensity = p.towerFrontInt;
   if (starField) starField.visible = p.stars;
@@ -3025,6 +3038,7 @@ function placeMingLanternSystem() {
         post.rotation.y = s < 0 ? 0 : Math.PI;
         post.scale.setScalar(POST_SC);
         lanternRoot.add(post);
+        registerCullable(post);
         registerSolidWalls(post);
         groundShadow(scene, x, z, 2.15, 2.15, .42);
         const lx = x - s * 0.68 * POST_SC;
@@ -3041,6 +3055,7 @@ function placeMingLanternSystem() {
       post.rotation.y = rotY;
       post.scale.setScalar(sc);
       lanternRoot.add(post);
+      registerCullable(post);
       registerSolidWalls(post);
       groundShadow(scene, x, z, 2.45, 2.45, .42);
       const lx = x + Math.cos(rotY) * 0.68 * sc;
@@ -3064,6 +3079,7 @@ function placeMingLanternSystem() {
       const curve = new T.QuadraticBezierCurve3(pA, mid, pB);
       const rope = new T.Mesh(new T.TubeGeometry(curve, 24, 0.035, 6, false), ropeMat);
       lanternRoot.add(rope);
+      registerCullable(rope);
 
       const curSpan = spanIdx++;
       tList.forEach((u, ui) => {
@@ -3075,6 +3091,7 @@ function placeMingLanternSystem() {
         lObj.position.copy(pt);
         lObj.scale.setScalar(sc);
         lanternRoot.add(lObj);
+        registerCullable(lObj);
         const phase = curSpan * 1.31 + ui * 1.17;
         swayingLanterns.push({ obj: lObj, phase, amp: 0.032 + (ui === Math.floor(tList.length / 2) ? 0.010 : 0) });
         addLanternHalo(pt.x, pt.y - 0.47 * sc, pt.z, 1.95 * sc, true, phase);
@@ -3164,11 +3181,19 @@ function placeMingLanternSystem() {
   return Promise.all([streetPostPromise, hangingPromise]);
 }
 
+function resizeStreet() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1, Math.sqrt(1600000 / (innerWidth * innerHeight))));
+  renderer.setSize(innerWidth, innerHeight);
+}
+
 function buildStreet() {
   scene = new T.Scene();
+  scene.matrixAutoUpdate = false;
   buildSkyTextures();
   scene.background = skyTextures.day;
-  scene.fog = new T.Fog(0xe4d2b0, 260, 740);
+  scene.fog = new T.Fog(0xe4d2b0, 26, 56);
 
   camera = new T.PerspectiveCamera(58, innerWidth / innerHeight, .12, 920);
 
@@ -3177,7 +3202,7 @@ function buildStreet() {
   const sun = new T.DirectionalLight(0xffe6b8, .78); sun.position.set(46, 20, -24); scene.add(sun);
   sun.castShadow = true;
   sunLight = sun; scene.add(sun.target);
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);
   const sc = sun.shadow.camera; sc.left = -28; sc.right = 28; sc.top = 28; sc.bottom = -28; sc.near = 1; sc.far = 145;
   sun.shadow.bias = -0.0006;
   fillLight = new T.DirectionalLight(0xbfd0d6, .25); fillLight.position.set(-28, 24, 58); scene.add(fillLight);
@@ -3187,11 +3212,13 @@ function buildStreet() {
   [[-3.9, 6.0, -10], [3.9, 6.0, 22], [-3.9, 6.0, 56], [3.9, 6.0, 90], [-3.9, 6.0, 124], [3.9, 6.0, 158], [-3.9, 6.0, 192], [0, 6.5, 222]].forEach(([lx, ly, lz]) => {
     const pl = new T.PointLight(0xff9438, 0, 36, 1.75);
     pl.position.set(lx, ly, lz);
+    pl.visible = false;
     scene.add(pl);
     streetPointLights.push(pl);
   });
   playerAuraLight = new T.PointLight(0xffbe6d, 0, 18, 1.6);
   playerAuraLight.position.set(0, 2.3, -34.0);
+  playerAuraLight.visible = false;
   scene.add(playerAuraLight);
 
   const makeSlabTex = (rx, ry) => {
@@ -3246,7 +3273,7 @@ function buildStreet() {
 
   // 竹纹袍路人沿北门与南门之间往返，实例共用模型几何与材质。
   glbLoads.push(loadGLB('assets/models/Bamboo_Robe_Chibi.glb', 'bamboo_robe_chibi').then(prototype => {
-    prototype.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    prototype.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     for (let i = 0; i < 1; i++) {
       const person = prototype.clone(true);
       person.updateMatrixWorld(true);
@@ -3264,7 +3291,7 @@ function buildStreet() {
     }
   }).catch(err => console.warn('竹纹袍路人 GLB 加载失败:', err)));
   glbLoads.push(loadGLB('assets/models/peony-fan-walker.glb', 'peony_fan_walker').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
     person.scale.multiplyScalar(PEONY_WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
@@ -3279,7 +3306,7 @@ function buildStreet() {
     walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.45, phase: 0, limbs: [], mixer, baseY: person.position.y });
   }).catch(err => console.warn('牡丹扇路人 GLB 加载失败:', err)));
   glbLoads.push(loadGLB('assets/models/Changan_Chibi.glb', 'changan_chibi').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
     person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
@@ -3293,7 +3320,7 @@ function buildStreet() {
     walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.52, phase: 2.1, limbs, baseY: person.position.y });
   }).catch(err => console.warn('长安路人 GLB 加载失败:', err)));
   glbLoads.push(loadGLB('assets/models/Apricot_Chibi.glb', 'apricot_chibi').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
     person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
@@ -3307,7 +3334,7 @@ function buildStreet() {
     walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.4, phase: 3.2, limbs, baseY: person.position.y });
   }).catch(err => console.warn('杏橙衣路人 GLB 加载失败:', err)));
   glbLoads.push(loadGLB('assets/models/BrownHairYouth.glb', 'brown_hair_youth').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
     person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
@@ -3321,7 +3348,7 @@ function buildStreet() {
     walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.48, phase: 4.1, limbs, baseY: person.position.y });
   }).catch(err => console.warn('棕发青衣路人 GLB 加载失败:', err)));
   glbLoads.push(loadGLB('assets/models/Zhuyue_Chibi.glb', 'zhuyue_chibi').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
     person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
@@ -3335,7 +3362,7 @@ function buildStreet() {
     walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.42, phase: 5.0, limbs, baseY: person.position.y });
   }).catch(err => console.warn('竹月路人 GLB 加载失败:', err)));
   glbLoads.push(loadGLB('assets/models/Qingzhi_Chibi.glb', 'qingzhi_chibi').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
     person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
@@ -3349,7 +3376,7 @@ function buildStreet() {
     walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.46, phase: 5.7, limbs, baseY: person.position.y });
   }).catch(err => console.warn('青栀路人 GLB 加载失败:', err)));
   glbLoads.push(loadGLB('assets/models/RedRobeWalker.glb', 'red_robe_walker').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
     person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
@@ -3363,7 +3390,7 @@ function buildStreet() {
     walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.44, phase: 6.4, limbs, baseY: person.position.y });
   }).catch(err => console.warn('红衣路人 GLB 加载失败:', err)));
   glbLoads.push(loadGLB('assets/models/BlueRobeWalker.glb', 'blue_robe_walker').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
     person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
@@ -3377,7 +3404,7 @@ function buildStreet() {
     walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.5, phase: 7.1, limbs, baseY: person.position.y });
   }).catch(err => console.warn('蓝衣路人 GLB 加载失败:', err)));
   glbLoads.push(loadGLB('assets/models/LavenderHanfuWalker.glb', 'lavender_hanfu_walker').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
     person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
@@ -3400,7 +3427,7 @@ function buildStreet() {
     const toRm = [];
     model.traverse(o => {
       if (o.isLight) { toRm.push(o); return; }
-      if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+      if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; }
     });
     toRm.forEach(l => l.parent && l.parent.remove(l));
     model.updateMatrixWorld(true);
@@ -3428,12 +3455,13 @@ function buildStreet() {
 
   raycaster = new T.Raycaster(); ndc = new T.Vector2();
   renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
-  renderer.setSize(innerWidth, innerHeight);
+  resizeStreet();
   if (T.sRGBEncoding) renderer.outputEncoding = T.sRGBEncoding;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.domElement.addEventListener('webglcontextlost', event => {
     event.preventDefault();paused = true;
@@ -3812,7 +3840,12 @@ function updateStreet(dt, t) {
     if (playerAuraLight) playerAuraLight.position.set(nx, playerY + 2.3, nz);
   }
 
-  if (sunLight) followSun(TIME_PRESETS[timeMode].sunOffset);
+  // 静态建筑复用阴影贴图，人物使用脚下的随身阴影。
+  if (sunLight && (renderer.shadowMap.needsUpdate || shadowOrigin.distanceToSquared(player.position) > 16)) {
+    followSun(TIME_PRESETS[timeMode].sunOffset);
+    shadowOrigin.copy(player.position);
+    renderer.shadowMap.needsUpdate = true;
+  }
   const distance = Math.hypot(player.position.x - startX, player.position.z - startZ);
   const speed = distance / Math.max(.001, dt), swing = Math.min(1, speed / (SPEED * motion.speed));
   stepPhase += distance * motion.cadence / (SPEED * motion.speed);
@@ -4133,46 +4166,43 @@ function updateFloorNav() {
   el.classList.remove('hidden');
 }
 
-/* 距离分级显示（不改任何几何/贴图，只控制远处整体是否参与绘制，杜绝压缩造成的屋顶破面或穿模）：
- * - 店铺整栋：相机 170m 外隐藏（雾气 260m 起才明显，远景无突兀）
- * - 店内陈设簇：相机距店铺 42m 外隐藏（街上看不进店内深处）
- * - 高面数路人：相机 60m 外隐藏 */
+// 只控制渲染可见性，行走、碰撞和相机继续使用原始网格。
 const cullables = [];
-function registerCullable(root, far, withInterior) {
+function registerCullable(root) {
   root.updateMatrixWorld(true);
-  const sph = new T.Box3().setFromObject(root).getBoundingSphere(new T.Sphere());
-  const furn = withInterior ? root.children.filter(c => c.name === 'furn-cluster') : [];
-  cullables.push({ root, c: sph.center.clone(), r: sph.radius, far, furn, furnOn: true });
+  // 建筑和灯饰子件不移动。悬灯的根节点仍能随风旋转。
+  root.traverse(node => { if (node !== root) node.matrixAutoUpdate = false; });
+  if (root.parent === scene) root.matrixAutoUpdate = false;
+  const bounds = new T.Box3().setFromObject(root);
+  const furn = root.children.filter(c => c.name === 'furn-cluster')
+    .map(obj => ({ obj, bounds: new T.Box3().setFromObject(obj) }));
+  cullables.push({ root, bounds, furn });
 }
 let _cullTimer = 0;
 function updateDistanceCulling(dt) {
   _cullTimer -= dt;
   if (_cullTimer > 0 || !camera) return;
-  _cullTimer = 0.2;
+  _cullTimer = 0.1;
   const cp = camera.position;
-  const inShop = phase === 'shop';
-  for (let i = 0; i < cullables.length; i++) {
-    const e = cullables[i];
-    const d = Math.max(0, cp.distanceTo(e.c) - e.r);
-    const on = inShop || d < e.far;
-    if (e.root.visible !== on) e.root.visible = on;
-    if (e.furn.length) {
-      const fOn = inShop || d < 42;
-      if (fOn !== e.furnOn) { e.furnOn = fOn; for (let k = 0; k < e.furn.length; k++) e.furn[k].visible = fOn; }
-    }
+  for (const { root, bounds, furn } of cullables) {
+    root.visible = bounds.distanceToPoint(cp) < scene.fog.far + 3;
+    if (!root.visible) continue;
+    for (const f of furn) f.obj.visible = f.bounds.distanceToPoint(cp) < 23;
   }
-  for (let i = 0; i < walkers.length; i++) {
-    const w = walkers[i];
-    if (!w.obj) continue;
-    const on = cp.distanceTo(w.obj.position) < 38;
-    w.sh.visible = on;
-    if (w.obj.visible !== on) w.obj.visible = on;
+  const preset = TIME_PRESETS[timeMode];
+  if (preset.haloOpacity > 0) {
+    const rangeSq = scene.fog.far ** 2;
+    for (const h of lanternHaloSprites) h.sprite.visible = cp.distanceToSquared(h.sprite.position) < rangeSq;
+    for (const m of puddleMeshes) m.visible = cp.distanceToSquared(m.position) < rangeSq;
+  }
+  for (const w of walkers) {
+    w.sh.visible = w.obj.visible = cp.distanceToSquared(w.obj.position) < 26 * 26;
   }
 }
 
 function animate(now) {
   requestAnimationFrame(animate);
-  if (phase === 'intro' || window.__GAME_BOOT__.state.error) return;
+  if (document.hidden || phase === 'intro' || phase === 'shop' || phase === 'end' || window.__GAME_BOOT__.state.error) return;
   const dt = Math.min(.05, (now - lastTime) / 1000 || .016); lastTime = now;
   const t = now / 1000;
   if (!paused) updateStreet(dt, t);
@@ -4180,6 +4210,7 @@ function animate(now) {
   // 过街明代花灯随微风轻摇 + 黄昏/夜晚烛火微颤光晕
   for (let i = 0; i < swayingLanterns.length; i++) {
     const sw = swayingLanterns[i];
+    if (!sw.obj.visible) continue;
     sw.obj.rotation.z = Math.sin(t * 1.45 + sw.phase) * sw.amp;
     sw.obj.rotation.x = Math.cos(t * 1.12 + sw.phase * 1.3) * sw.amp * 0.55;
   }
@@ -4187,6 +4218,7 @@ function animate(now) {
     const baseOp = (TIME_PRESETS[timeMode] || TIME_PRESETS.night).haloOpacity;
     for (let i = 0; i < lanternHaloSprites.length; i++) {
       const h = lanternHaloSprites[i];
+      if (!h.sprite.visible) continue;
       const pulse = 1 + Math.sin(t * 3.1 + h.phase) * 0.055 + Math.sin(t * 7.3 + h.phase * 1.7) * 0.025;
       h.sprite.material.opacity = clamp(baseOp * pulse, 0, 1);
       const sc = h.baseScale * (0.97 + pulse * 0.03);
@@ -5104,8 +5136,7 @@ function bindEvents() {
 
   window.addEventListener('resize', () => {
     if (!renderer) return;
-    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight);
+    resizeStreet();
   });
 }
 function showEndCard() {
