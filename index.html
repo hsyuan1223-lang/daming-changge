@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>不朽 · 大明长歌 ｜ Demo</title>
+<link rel="icon" href="data:,">
+<link rel="preload" as="image" href="assets/images/第一章/cover.jpg">
+<link rel="stylesheet" href="style.css?v=20261127story1">
+</head>
+<body>
+
+<div id="viewport"></div>
+<div id="vignette"></div>
+
+<!-- 街市 HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-top">
+    <div class="hud-chapter"><span class="chap-num">第二章</span><span>京师烟火 · 万历三十三年</span></div>
+    <div class="hud-progress">主线 <b id="visitCount">0</b> / 5 家　·　街铺 <b id="exploreCount">0</b> / 19</div>
+    <button id="jadeBtn" class="jade-btn" type="button" title="裂玉平安扣"><canvas id="jadeSmall" width="96" height="96"></canvas><span id="jadeCount">0 / 5</span></button>
+  </div>
+  <button id="waypoint" class="waypoint hidden" type="button"></button>
+  <div class="hud-bottom">
+    <div id="hudTip" class="hud-tip">右下摇杆 / WASD 探索移动　·　左键拖动或左右转钮 360° 环视　·　T 切白天/黄昏/夜晚　·　点门口标牌或按 E 进店互动</div>
+    <div class="hud-actions">
+      <div id="timeSwitch" class="view-switch time-switch" role="group" aria-label="时辰切换">
+        <button data-time="day" class="vs-btn active" type="button" title="白昼晴光（快捷键 T）">白天</button>
+        <button data-time="dusk" class="vs-btn" type="button" title="落日黄昏（快捷键 T）">黄昏</button>
+        <button data-time="night" class="vs-btn" type="button" title="华灯夜晚（快捷键 T）">夜晚</button>
+      </div>
+      <button id="btnEpilogue" class="ghost-btn hidden">上元灯市 ▸</button>
+    </div>
+  </div>
+  <div id="shopTags"></div>
+  <div id="shopHint" class="shop-hint hidden"><span>按 <b>E</b> 或点击门口地面标牌进入</span><strong id="shopHintName">茶铺</strong></div>
+  <div id="wellHint" class="shop-hint hidden"><span>按 <b>E</b> 或点击水井</span><strong>水井</strong></div>
+  <div id="floorNav" class="floor-nav hidden" role="group" aria-label="快捷上下楼"></div>
+  <div id="joyTurns" class="joy-turns" role="group" aria-label="视角旋转">
+    <button id="joyTurnL" class="joy-turn" type="button" title="按住向左转视角">↺ 左转</button>
+    <button id="joyTurnR" class="joy-turn" type="button" title="按住向右转视角">右转 ↻</button>
+  </div>
+  <div id="joyWrap" class="joy-wrap">
+    <div class="view-switch gait-switch" role="group" aria-label="移动方式">
+      <button type="button" class="vs-btn active" data-gait="walk" aria-pressed="true" title="普通走（1）">走路</button>
+      <button type="button" class="vs-btn" data-gait="brisk" aria-pressed="false" title="快走（2）">快走</button>
+      <button type="button" class="vs-btn" data-gait="hop" aria-pressed="false" title="蹦走（3）">蹦走</button>
+    </div>
+    <div id="joystick" class="joystick" aria-label="方向摇杆">
+      <span class="joy-dir n">前</span><span class="joy-dir s">后</span>
+      <span class="joy-dir w">左</span><span class="joy-dir e">右</span>
+      <div id="joyKnob" class="joy-knob"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 开场 / 尾声 -->
+<div id="curtain" class="curtain" style="background-image:linear-gradient(rgba(23,19,16,.16),rgba(23,19,16,.45)),url('assets/images/第一章/cover.jpg');background-size:cover;background-position:center">
+  <button id="btnSkipToCh2" class="curtain-skip hidden" type="button" title="快捷键 F2 直达第二章 3D 街道">跳过序章 · 直达第二章 (F2) ▸▸</button>
+  <div id="curtainInner" class="curtain-inner"><h1 class="c-title">不朽 · 大明长歌</h1><div class="c-sub">IMMORTAL · THE LONG SONG OF MING</div></div>
+  <div id="curtainNext" class="curtain-next">正在准备游戏…</div>
+</div>
+
+<!-- 进店 2D 场景 -->
+<div id="shopLayer" class="hidden">
+  <canvas id="interior" width="1400" height="900"></canvas>
+  <div id="charStage" class="char-stage" aria-hidden="true">
+    <img id="charLeft" class="char-sprite left" alt="">
+    <img id="charRight" class="char-sprite right" alt="">
+  </div>
+  <div class="shop-head">
+    <div class="shop-title"><span id="shopSign" class="shop-sign">茶</span><div><h2 id="shopName">茶铺</h2><p id="shopSubtitle"></p></div></div>
+    <button id="btnLeave" class="ghost-btn">离开 ▸</button>
+  </div>
+
+  <div id="dlgWrap" class="dlg-wrap hidden">
+    <div class="dlg-name"><b id="dlgWho">掌柜</b><span id="dlgNote"></span></div>
+    <div id="dlgText" class="dlg-text"></div>
+    <div class="dlg-foot"><button id="btnSkip" class="text-btn">跳过本段 ▸▸</button><button id="btnNext" class="next-btn">继续 ▸</button></div>
+  </div>
+
+  <div id="choiceWrap" class="choice-wrap hidden">
+    <h3 id="choiceTitle">你想先了解哪个</h3>
+    <div id="choiceList"></div>
+  </div>
+
+  <div id="miniWrap" class="mini-wrap hidden">
+    <div class="mini-box">
+      <div class="mini-head">亲手泡一壶 <span>投茶 → 注水 → 候汤 → 出汤</span></div>
+      <div id="miniSteps" class="mini-steps">
+        <button data-step="0">一 · 投茶</button>
+        <button data-step="1">二 · 注水</button>
+        <button data-step="2">三 · 候汤</button>
+        <button data-step="3">四 · 出汤</button>
+      </div>
+      <div id="miniDesc" class="mini-desc">先撮一撮散茶，投进壶里。</div>
+      <div id="heatWrap" class="heat-wrap hidden">
+        <div class="heat-label">火候 —— 指针落在青色区间时出汤，茶汤才清甘</div>
+        <div class="heat-bar"><div class="heat-good"></div><div id="heatNeedle" class="heat-needle"></div></div>
+      </div>
+      <div id="miniResult" class="mini-result"></div>
+    </div>
+  </div>
+
+  <!-- 《远帆杂记》预言 -->
+  <div id="prophecyWrap" class="mask hidden">
+    <div class="prophecy-box">
+      <h3>《远帆杂记》· 记下你的预言</h3>
+      <p class="prophecy-hint">沈怀远摊开手记，研好了墨：「常兄平日里那些像醉话的词儿——你讲什么，我记什么。」</p>
+      <div id="prophecyChoices"></div>
+      <div class="prophecy-free">
+        <input id="prophecyInput" maxlength="40" placeholder="或者自己写一条四百年后的事物…">
+        <button id="btnProphecyGo" class="next-btn">记入杂记</button>
+      </div>
+      <p id="prophecyOut" class="prophecy-out"></p>
+      <button id="btnProphecyNext" class="next-btn hidden">就记这些 ▸</button>
+    </div>
+  </div>
+</div>
+
+<!-- 史料卡 -->
+<div id="cardMask" class="mask hidden">
+  <div class="card">
+    <div class="card-seal">史<br>料</div>
+    <h3 id="cardTitle"></h3>
+    <div id="cardBody" class="card-body"></div>
+    <div id="cardSource" class="card-source"></div>
+    <div id="cardNote" class="card-note"></div>
+    <button id="btnCardClose" class="next-btn">收起 ▸</button>
+  </div>
+</div>
+
+<!-- 五印玉扣面板 -->
+<div id="jadePanel" class="mask hidden">
+  <div class="jade-box">
+    <canvas id="jadeBig" width="360" height="360"></canvas>
+    <h3 id="jadeTitle">裂玉平安扣</h3>
+    <div class="jade-tip">五位匠人的印记，都落在这道裂缝周围</div>
+    <div id="jadeSeals" class="jade-seals"></div>
+    <p id="jadeQuote" class="jade-quote">点上面的印记，回看他们说过的话。</p>
+    <button id="jadeClose" class="next-btn">收起 ▸</button>
+  </div>
+</div>
+
+<script src="startup.js?v=20261126slim1"></script>
+<script src="model-manifest.js?v=20261213"></script>
+<script src="compressed-models.js?v=20261213"></script>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/three-loaders/RGBELoader.js"></script>
+<script src="vendor/three-loaders/DRACOLoader.js"></script>
+<script src="vendor/three-loaders/GLTFLoader.js"></script>
+<script src="story.js?v=20261122p"></script>
+<script src="data.js?v=20261130-expand1"></script>
+<script src="game.js?v=20261213"></script>
+</body>
+</html>
