@@ -1345,7 +1345,8 @@ function makeBuilding(cfg, interactive) {
 }
 
 /* 第一期：用真模型替换程序化铺面（cfg.glb 为 true 时）。 */
-const glbLoads = [];
+const glbLoads = [], buildingLoads = [], walkerLoads = [];
+let streamDetails = false;
 let streetReady;
 const glbState = { shop: false, well: false };
 const exteriorShopBounds = [];
@@ -1371,10 +1372,10 @@ function getSharedDracoLoader() {
 }
 const MODEL_PRIORITY = {
   redcourt_chibi: 0, north_gate: 0, ming_street_lantern: 0, ming_hanging_lantern: 0,
-  int_well: 1, jiusi: 1, mihang: 1, jinghua_teahouse: 1, shufang: 1,
+  int_well: 0, jiusi: 1, mihang: 1, jinghua_teahouse: 1, shufang: 1,
   ruifuxiang_new: 2, jishitang: 2, shenji_tiangongfang: 2, songyan: 2,
-  ranfang: 3, fuliang_ciyazhai: 3, taixi_gewuzhai: 3, fuji: 3,
-  guangyuan: 4, ruibao: 4, south_gate: 4,
+  ranfang: 3, fuliang_ciyazhai: 3, taixi_gewuzhai: 1, fuji: 3,
+  guangyuan: 4, ruibao: 4, south_gate: 0,
   shangyuan_lantern_tower: 5, '灯笼铺': 5, '绣织铺': 5, '百货铺': 5, '茶饮铺': 5,
   // 高面数路人延后加载：先让街景和店铺就位，避免开场卡顿
   bamboo_robe_chibi: 6, peony_fan_walker: 6, changan_chibi: 6, apricot_chibi: 6, zhuyue_chibi: 6,
@@ -1399,6 +1400,7 @@ function resolveModelKey(url, keyHint) {
 }
 function modelProgress() {
   if (window.__GAME_BOOT__) window.__GAME_BOOT__.progress(completedModelLoads, totalModelLoads, activeModelLoads);
+  $('startupStatus').style.display = 'none';
 }
 function schedulePumpModels() {
   if (_pumpScheduled) return;
@@ -1410,13 +1412,21 @@ function schedulePumpModels() {
   });
 }
 function pumpModels() {
-  const maxConc = 4;
+  const maxConc = streamDetails ? 1 : 4;
+  if (streamDetails && modelQueue.length) {
+    // 快走或自动寻路时，优先拿到玩家身边店铺的原模型和碰撞。
+    const near = allShops().filter(s => (s.glbKey || s.key) && Math.abs(s.z - player.position.z) < 36);
+    const keys = new Set(near.map(s => s.glbKey || s.key));
+    const priority = job => keys.has(job.key) ? 0 : job.prio;
+    modelQueue.sort((a, b) => priority(a) - priority(b));
+  }
   while (activeModelLoads < maxConc && modelQueue.length) {
-    if (modelQueue[0].prio >= 6 && activeModelLoads >= 2) break;
+    if (!streamDetails && modelQueue[0].prio > 0) break;
     const job = modelQueue.shift(); activeModelLoads++; modelProgress();
-    loadGLBNow(job.url, job.key).then(job.resolve, job.reject).finally(() => {
+    const load = () => loadGLBNow(job.url, job.key);
+    load().catch(load).then(job.resolve, job.reject).finally(() => {
       activeModelLoads--; completedModelLoads++; modelProgress();
-      setTimeout(pumpModels, 0);
+      setTimeout(pumpModels, streamDetails ? 120 : 0);
     });
   }
 }
@@ -3232,8 +3242,8 @@ function buildStreet() {
   [-51.0, 51.0].forEach(x => box(72.0, .34, .64, mat('#6a665d'), x, .16, 166.0 + STREET_EXT));
   towerGlowTop = new T.PointLight(0xffc266, 1.55, 132); towerGlowTop.position.set(0, 27, 241.0 + STREET_EXT); scene.add(towerGlowTop);
   towerGlowFront = new T.PointLight(0xffb454, 0.95, 92); towerGlowFront.position.set(0, 11.2, 199.0 + STREET_EXT); scene.add(towerGlowFront);
-  glbLoads.push(placeShangyuanTower());
-  glbLoads.push(placePlazaStalls());
+  buildingLoads.push(placeShangyuanTower());
+  buildingLoads.push(placePlazaStalls());
   // 1.5x 等比放大北门（z = -24.0）与南门（z = 166.0 + STREET_EXT）
   glbLoads.push(placeMingGate('assets/models/North_Gate.glb?v=20261123aa', 'north_gate', -24.0, 0));
   glbLoads.push(placeMingGate('assets/models/South_Gate.glb?v=20261123aa', 'south_gate', 166.0 + STREET_EXT, 0));
@@ -3246,7 +3256,7 @@ function buildStreet() {
     if (cfg.kind === 'street') {
       makeBuilding(cfg, true);
       if (cfg.glb) {
-        glbLoads.push(placeShopGLB(cfg));
+        buildingLoads.push(placeShopGLB(cfg));
       }
     } else if (cfg.kind === 'plaza') {
       const doorX = cfg.x + Math.sin(cfg.rotY) * (3.45 * cfg.sc);
@@ -3258,7 +3268,7 @@ function buildStreet() {
   });
 
   // 竹纹袍路人沿北门与南门之间往返，实例共用模型几何与材质。
-  glbLoads.push(loadGLB('assets/models/Bamboo_Robe_Chibi.glb', 'bamboo_robe_chibi').then(prototype => {
+  walkerLoads.push(loadGLB('assets/models/Bamboo_Robe_Chibi.glb', 'bamboo_robe_chibi').then(prototype => {
     prototype.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     for (let i = 0; i < 1; i++) {
       const person = prototype.clone(true);
@@ -3276,7 +3286,7 @@ function buildStreet() {
       walkers.push({ obj: person, sh, x, z, dir: i % 2 ? -1 : 1, speed: 1.35 + (i % 3) * .18, phase: i * 1.3, limbs, baseY: person.position.y });
     }
   }));
-  glbLoads.push(loadGLB('assets/models/peony-fan-walker.glb', 'peony_fan_walker').then(person => {
+  walkerLoads.push(loadGLB('assets/models/peony-fan-walker.glb', 'peony_fan_walker').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
@@ -3291,7 +3301,7 @@ function buildStreet() {
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.45, phase: 0, limbs: [], mixer, baseY: person.position.y });
   }));
-  glbLoads.push(loadGLB('assets/models/Changan_Chibi.glb', 'changan_chibi').then(person => {
+  walkerLoads.push(loadGLB('assets/models/Changan_Chibi.glb', 'changan_chibi').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
@@ -3305,7 +3315,7 @@ function buildStreet() {
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.52, phase: 2.1, limbs, baseY: person.position.y });
   }));
-  glbLoads.push(loadGLB('assets/models/Apricot_Chibi.glb', 'apricot_chibi').then(person => {
+  walkerLoads.push(loadGLB('assets/models/Apricot_Chibi.glb', 'apricot_chibi').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
@@ -3319,7 +3329,7 @@ function buildStreet() {
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.4, phase: 3.2, limbs, baseY: person.position.y });
   }));
-  glbLoads.push(loadGLB('assets/models/BrownHairYouth.glb', 'brown_hair_youth').then(person => {
+  walkerLoads.push(loadGLB('assets/models/BrownHairYouth.glb', 'brown_hair_youth').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
@@ -3333,7 +3343,7 @@ function buildStreet() {
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.48, phase: 4.1, limbs, baseY: person.position.y });
   }));
-  glbLoads.push(loadGLB('assets/models/Zhuyue_Chibi.glb', 'zhuyue_chibi').then(person => {
+  walkerLoads.push(loadGLB('assets/models/Zhuyue_Chibi.glb', 'zhuyue_chibi').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
@@ -3347,7 +3357,7 @@ function buildStreet() {
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.42, phase: 5.0, limbs, baseY: person.position.y });
   }));
-  glbLoads.push(loadGLB('assets/models/Qingzhi_Chibi.glb', 'qingzhi_chibi').then(person => {
+  walkerLoads.push(loadGLB('assets/models/Qingzhi_Chibi.glb', 'qingzhi_chibi').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
@@ -3361,7 +3371,7 @@ function buildStreet() {
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.46, phase: 5.7, limbs, baseY: person.position.y });
   }));
-  glbLoads.push(loadGLB('assets/models/RedRobeWalker.glb', 'red_robe_walker').then(person => {
+  walkerLoads.push(loadGLB('assets/models/RedRobeWalker.glb', 'red_robe_walker').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
@@ -3375,7 +3385,7 @@ function buildStreet() {
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.44, phase: 6.4, limbs, baseY: person.position.y });
   }));
-  glbLoads.push(loadGLB('assets/models/BlueRobeWalker.glb', 'blue_robe_walker').then(person => {
+  walkerLoads.push(loadGLB('assets/models/BlueRobeWalker.glb', 'blue_robe_walker').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
@@ -3389,7 +3399,7 @@ function buildStreet() {
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.5, phase: 7.1, limbs, baseY: person.position.y });
   }));
-  glbLoads.push(loadGLB('assets/models/LavenderHanfuWalker.glb', 'lavender_hanfu_walker').then(person => {
+  walkerLoads.push(loadGLB('assets/models/LavenderHanfuWalker.glb', 'lavender_hanfu_walker').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
     const bounds = new T.Box3().setFromObject(person);
@@ -3454,15 +3464,17 @@ function buildStreet() {
     window.__GAME_BOOT__.fail('三维画面暂时中断。请关闭其他游戏页面，再点击下方重新打开。');
   });
   viewport.appendChild(renderer.domElement);
+}
+function loadStreetLight() {
   const pmrem = new T.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
-  glbLoads.push(new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     new T.RGBELoader().setDataType(T.HalfFloatType).load(
       assetURL('wide_street_hdr', 'assets/hdri/wide_street_01_2k.hdr'), resolve, undefined, reject);
   }).then(tex => {
     scene.environment = pmrem.fromEquirectangular(tex).texture;
     tex.dispose(); pmrem.dispose();
-  }));
+  });
 }
 
 const tagEls = [];
@@ -3584,6 +3596,12 @@ function computeSafeThirdPersonCamera(dt) {
           e.box.max.y >= playerY + 0.95 && e.box.min.y <= playerY + 14.0) {
         occCands.push(e.mesh);
       }
+    }
+  }
+
+  for (const b of exteriorShopBounds) {
+    if (px + pad >= b.minX && px - pad <= b.maxX && pz + pad >= b.minZ && pz - pad <= b.maxZ) {
+      occCands.push(previews.get(b.building));
     }
   }
 
@@ -4066,7 +4084,7 @@ const STAIR_SHOP_LAYOUTS = Object.fromEntries(
 );
 function startStairWalk(routeKey) {
   const r = STAIR_ROUTES[routeKey];
-  if (!r || !player) return;
+  if (!r || !player || exteriorShopBounds.some(b => b.building === 'shop-' + routeKey.split('_')[0])) return;
   const st = STAIR_SHOP_LAYOUTS[routeKey.split('_')[0]];
   const points = r.pts.map(([ox, oy, oz]) => [
     st.px + (ox - st.baseX) * st.scaleX,
@@ -4154,7 +4172,22 @@ function updateFloorNav() {
 }
 
 // 按原材质合批，顶点采用模型摆放后的世界坐标。仅生成远景绘制副本。
-function batchSurface(parts) {
+// 建筑和行人按队列依次处理，只保留一个计算任务。双击离线版时沿用本地计算。
+let meshWorker;
+function reduceForDisplay(data) {
+  if (location.protocol === 'file:' || !window.Worker || meshWorker === null) return reduceStreetMesh(data);
+  if (!meshWorker) meshWorker = new Worker('street-mesh.js?v=20261214-entry');
+  return new Promise((resolve, reject) => {
+    meshWorker.onmessage = e => resolve(e.data);
+    meshWorker.onerror = event => {
+      meshWorker.terminate();
+      meshWorker = null;
+      reject(event);
+    };
+    meshWorker.postMessage(data, [data.indices.buffer, data.xyz.buffer]);
+  });
+}
+async function batchSurface(parts) {
   let vertices = 0, count = 0;
   for (const { geometry: g } of parts) {
     vertices += g.attributes.position.count;
@@ -4178,10 +4211,7 @@ function batchSurface(parts) {
     for (let i = 0; i < n; i++) indices[offset++] = base + (g.index ? g.index.array[i] : i);
     base += attr.position.count;
   }
-  const [reduced] = MeshoptSimplifier.simplify(indices, xyz, 3, Math.floor(count/60)*3,
-    .025, ['ErrorAbsolute', 'LockBorder', 'Permissive', 'Prune']);
-  const draw = reduced.length ? reduced : indices;
-  const [remap, size] = MeshoptSimplifier.compactMesh(draw);
+  const { draw, remap, size, positions, distant } = await reduceForDisplay({ indices, xyz });
   const geometry = new T.BufferGeometry();
   function copy(name, source, stride) {
     const data = new Float32Array(size * stride);
@@ -4192,20 +4222,16 @@ function batchSurface(parts) {
     }
     geometry.setAttribute(name, new T.BufferAttribute(data, stride));
   }
-  copy('position', xyz, 3);
+  geometry.setAttribute('position', new T.BufferAttribute(positions, 3));
   copy('normal', normals, 3);
   copy('uv', uv, 2);
   geometry.setIndex(new T.BufferAttribute(draw, 1));
   const batch = new T.Mesh(geometry, parts[0].material);
-  if (draw.length > 3000) {
-    const [distant] = MeshoptSimplifier.simplify(draw, geometry.attributes.position.array, 3,
-      Math.floor(draw.length / 30) * 3, .08, ['ErrorAbsolute', 'Permissive', 'Prune']);
-    if (distant.length) {
-      const horizon = new T.BufferGeometry();
-      for (const key in geometry.attributes) horizon.setAttribute(key, geometry.attributes[key]);
-      horizon.setIndex(new T.BufferAttribute(distant, 1));
-      batch.userData.levels = [geometry, horizon];
-    }
+  if (distant?.length) {
+    const horizon = new T.BufferGeometry();
+    for (const key in geometry.attributes) horizon.setAttribute(key, geometry.attributes[key]);
+    horizon.setIndex(new T.BufferAttribute(distant, 1));
+    batch.userData.levels = [geometry, horizon];
   }
   batch.receiveShadow = batch.castShadow = true;
   return batch;
@@ -4213,50 +4239,54 @@ function batchSurface(parts) {
 
 const streetBatches = [];
 const walkerDraws = [];
-async function prepareDistantDraws() {
+async function prepareDistantDraws(entry) {
   if (!window.MeshoptSimplifier?.supported) return;
   await MeshoptSimplifier.ready;
   let start = performance.now();
-  for (const root of staticBuildings) {
-    const groups = new Map();
-    root.updateMatrixWorld(true);
-    for (const child of root.children) {
-      if (child.name === 'furn-cluster') continue;
-      child.traverseVisible(o => {
-        if (!o.isMesh) return;
-        if (!groups.has(o.material)) groups.set(o.material, []);
-        groups.get(o.material).push(o);
-      });
-    }
-    const batch = new T.Group();
-    batch.userData.skipTimeTint = true;
-    for (const parts of groups.values()) {
-      batch.add(batchSurface(parts));
-      if (performance.now() - start > 28) {
-        await new Promise(resolve => setTimeout(resolve, 0));
-        start = performance.now();
-      }
-    }
-    batch.visible = false;
-    scene.add(batch);
-    streetBatches.push({ root, batch, bounds: new T.Box3().setFromObject(root) });
-    streetStage('正在准备街景 · ' + streetBatches.length + '/' + staticBuildings.length);
+  const { root } = entry;
+  const groups = new Map();
+  root.updateMatrixWorld(true);
+  for (const child of root.children) {
+    if (child.name === 'furn-cluster') continue;
+    child.traverseVisible(o => {
+      if (!o.isMesh) return;
+      if (!groups.has(o.material)) groups.set(o.material, []);
+      groups.get(o.material).push(o);
+    });
   }
-  streetStage('正在准备街上行人…');
+  const batch = new T.Group();
+  batch.userData.skipTimeTint = true;
+  for (const parts of groups.values()) {
+    batch.add(await batchSurface(parts));
+    if (performance.now() - start > 6) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      start = performance.now();
+    }
+  }
+  batch.visible = false;
+  scene.add(batch);
+  removePreview(root.name);
+  entry.batch = batch;
+}
+async function prepareWalkerDraws() {
+  if (!window.MeshoptSimplifier?.supported) return;
+  await MeshoptSimplifier.ready;
   for (const { obj: root } of walkers) {
     root.updateMatrixWorld(true);
-    root.traverseVisible(mesh => {
-      if (!mesh.isMesh || mesh.isSkinnedMesh) return;
+    const meshes = [];
+    root.traverseVisible(mesh => { if (mesh.isMesh && !mesh.isSkinnedMesh) meshes.push(mesh); });
+    for (const mesh of meshes) {
       const full = mesh.geometry, pos = full.attributes.position;
-      if (!full.index || full.index.count < 30000 || full.groups.length || !pos.array || !(pos.array instanceof Float32Array)) return;
-      const [indices] = MeshoptSimplifier.simplify(full.index.array, pos.array, 3, Math.floor(full.index.count / 30) * 3,
-        .003 / mesh.matrixWorld.getMaxScaleOnAxis(), ['LockBorder', 'ErrorAbsolute']);
-      if (!indices.length || indices.length >= full.index.count) return;
+      if (!full.index || full.index.count < 30000 || full.groups.length || !(pos.array instanceof Float32Array)) continue;
+      const { draw: indices } = await reduceForDisplay({
+        indices: full.index.array.slice(), xyz: pos.array.slice(), walkerError: .003 / mesh.matrixWorld.getMaxScaleOnAxis()
+      });
+      if (!indices.length || indices.length >= full.index.count) continue;
       const far = new T.BufferGeometry();
       for (const key in full.attributes) far.setAttribute(key, full.attributes[key]);
       far.setIndex(new T.BufferAttribute(indices, 1));
       walkerDraws.push({ root, mesh, full, far });
-    });
+    }
     await new Promise(resolve => setTimeout(resolve, 0));
   }
 }
@@ -4284,16 +4314,51 @@ function renderStreet() {
   }
 }
 
-const staticBuildings = [];
+// 预览由原场景的世界坐标和材质烘焙而成。原件到达前只用其边界挡住未就绪的室内。
+const previews = new Map();
+async function loadStreetPreview() {
+  const group = await loadGLBNow('', 'street_entry');
+  for (const mesh of group.children) {
+    const { building, lo, hi } = mesh.userData;
+    previews.set(building, mesh);
+    exteriorShopBounds.push({ building, minX: lo[0], maxX: hi[0], minZ: lo[2], maxZ: hi[2] });
+    mesh.castShadow = mesh.receiveShadow = true;
+  }
+  scene.add(group);
+  for (const cfg of allShops()) {
+    if (cfg.group && previews.has('shop-' + cfg.id)) hidePlaceholder(cfg.group);
+  }
+}
+function hidePlaceholder(group) {
+  for (const part of group.children) {
+    if (!part.userData.shopId && !part.userData.keep) part.visible = false;
+  }
+}
+function removePreview(name) {
+  const mesh = previews.get(name);
+  if (!mesh) return;
+  mesh.parent.remove(mesh);
+  mesh.geometry.dispose();
+  previews.delete(name);
+  if (!previews.size) mesh.material.dispose();
+}
+let drawQueue = Promise.resolve();
 const interiors = [];
 function registerStatic(root, placeholder, building = true) {
   root.updateMatrixWorld(true);
   root.traverse(node => { node.matrixAutoUpdate = false; });
-  if (building) staticBuildings.push(root);
-  if (placeholder) {
-    for (const part of placeholder.children) {
-      if (!part.userData.shopId && !part.userData.keep) part.visible = false;
+  if (placeholder) hidePlaceholder(placeholder);
+  if (timeMode !== 'day') applyTimeToObject(root, timeMode);
+  if (building) {
+    const index = exteriorShopBounds.findIndex(b => b.building === root.name);
+    if (index !== -1) exteriorShopBounds.splice(index, 1);
+    const batch = previews.get(root.name);
+    if (batch) {
+      const entry = { root, batch, bounds: new T.Box3().setFromObject(root) };
+      streetBatches.push(entry);
+      drawQueue = drawQueue.then(() => prepareDistantDraws(entry)).catch(console.error);
     }
+    if (Math.abs(root.position.z - camera.position.z) < 55) renderer.shadowMap.needsUpdate = true;
   }
   for (const obj of root.children) {
     if (obj.name === 'furn-cluster') interiors.push({ obj, bounds: new T.Box3().setFromObject(obj) });
@@ -5310,17 +5375,6 @@ function showEndCard() {
 }
 
 /* ================= 启动 ================= */
-// 在幕布后先上传原始网格和贴图，避免首次走到某家店时集中上传。
-function warmStreetBuffers() {
-  const overview = new T.OrthographicCamera(-120, 120, 245, -245, 1, 700);
-  overview.position.set(0, 400, 160);
-  overview.up.set(0, 0, -1);
-  overview.lookAt(0, 0, 160);
-  renderer.setViewport(0, 0, 16, 16);
-  try { renderer.render(scene, overview); }
-  finally { renderer.setViewport(0, 0, innerWidth, innerHeight); }
-  renderer.shadowMap.needsUpdate = true;
-}
 let streetStatus = '正在载入街景…';
 function streetStage(message) {
   streetStatus = message;
@@ -5339,33 +5393,41 @@ async function loadStreet() {
   camera.position.set(0, 3.40, -39.85);
   camera.lookAt(0, 1.28, -34.0);
   D.shops.filter(s => s.glb).forEach(cfg => {
-    glbLoads.push(placeShopGLB(cfg));
+    buildingLoads.push(placeShopGLB(cfg));
   });
   glbLoads.push(placeWellGLB(WELL_X, WELL_Z));
-  await Promise.all(glbLoads);
+  getSharedDracoLoader();
+  glbLoads.push(loadStreetPreview());
+  const buildings = Promise.allSettled(buildingLoads);
+  const people = Promise.allSettled(walkerLoads);
+  buildingLoads.length = walkerLoads.length = 0;
+  let done = 0;
+  await Promise.all(glbLoads.map(p => p.then(() => {
+    streetStage('正在载入街景 · ' + (++done) + '/' + glbLoads.length);
+  })));
   glbLoads.length = 0;
-  streetStage('正在准备街道与楼梯…');
-  await T.__warmStreetBVH();
-  await prepareDistantDraws();
-  streetStage('正在准备建筑与贴图…');
-  await new Promise(resolve => requestAnimationFrame(resolve));
-  warmStreetBuffers();
   streetStage('即将进入京师…');
   updateDistanceCulling(1);
   renderStreet();
   // 在幕布后决定三维画布分辨率，避免行走中重建显存缓冲区。
   const times = [];
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 6; i++) {
     const now = await new Promise(resolve => requestAnimationFrame(resolve));
     times.push(now);
     renderStreet();
   }
   const intervals = times.slice(2).map((t, i) => t - times[i + 1]).sort((a, b) => a - b);
-  if (intervals[3] > 35) {
+  if (intervals[2] > 35) {
     renderScale = .85;
     resizeStreet();
     renderStreet();
   }
+  streamDetails = true;
+  pumpModels();
+  loadStreetLight().catch(console.error);
+  buildings.then(() => T.__warmStreetBVH()).catch(console.error);
+  Promise.all([buildings, people]).then(() => drawQueue).then(prepareWalkerDraws)
+    .catch(console.error).finally(() => meshWorker?.terminate());
   requestAnimationFrame(animate);
   return true;
 }
@@ -5457,6 +5519,7 @@ function init() {
     }
   };
   window.__GAME_BOOT__.ready();
+  setTimeout(prepareStreet, 350);
 }
 function startStreetIntro() {
   phase = 'streetIntro'; paused = true;
