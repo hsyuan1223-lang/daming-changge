@@ -566,27 +566,18 @@ const _normMat = new T.Matrix3();
     geometry._triBvh = buildGeometryBVH(pos, idx, triCount);
   }
 
-  const _warmQueue = [];
-  let _warmScheduled = false;
-  function pumpBVHWarmup() {
-    _warmScheduled = false;
-    const t0 = performance.now();
-    while (_warmQueue.length && (performance.now() - t0) < 3.5) {
-      ensureGeometryBVH(_warmQueue.shift());
+  // 只预热实际参与落脚、墙体和镜头检测的原始网格。
+  T.__warmStreetBVH = async function () {
+    let start = performance.now();
+    for (const list of [walkableMeshes, solidWallMeshes, cameraOccluderMeshes]) {
+      for (const { mesh } of list) {
+        ensureGeometryBVH(mesh);
+        if (performance.now() - start > 12) {
+          await new Promise(resolve => setTimeout(resolve, 0));
+          start = performance.now();
+        }
+      }
     }
-    if (_warmQueue.length) {
-      _warmScheduled = true;
-      setTimeout(pumpBVHWarmup, 18);
-    }
-  }
-  T.__queueBVHWarmup = function (root, highPriority) {
-    if (!root) return;
-    const list = [];
-    root.traverse(o => { if (o.isMesh && o.visible && o.geometry && !o.geometry._triBvh) list.push(o); });
-    if (!list.length) return;
-    if (highPriority) _warmQueue.unshift(...list);
-    else _warmQueue.push(...list);
-    if (!_warmScheduled) { _warmScheduled = true; setTimeout(pumpBVHWarmup, 40); }
   };
 
   function rayBoxTMin(nb, off, ox, oy, oz, invDx, invDy, invDz, minT, maxT) {
@@ -1355,6 +1346,7 @@ function makeBuilding(cfg, interactive) {
 
 /* 第一期：用真模型替换程序化铺面（cfg.glb 为 true 时）。 */
 const glbLoads = [];
+let streetReady;
 const glbState = { shop: false, well: false };
 const exteriorShopBounds = [];
 function isExteriorShopBlocked(x, z) {
@@ -1367,7 +1359,7 @@ function assetURL(key, fallback) {
 // Shared singleton DRACOLoader + camera-first priority streaming queue for instant startup.
 const modelQueue = [];
 let activeModelLoads = 0, completedModelLoads = 0, totalModelLoads = 0;
-let _pumpScheduled = false, _timeSyncTimer = 0, _sharedDraco = null;
+let _pumpScheduled = false, _sharedDraco = null;
 function getSharedDracoLoader() {
   if (!_sharedDraco) {
     _sharedDraco = new T.DRACOLoader();
@@ -1424,11 +1416,6 @@ function pumpModels() {
     const job = modelQueue.shift(); activeModelLoads++; modelProgress();
     loadGLBNow(job.url, job.key).then(job.resolve, job.reject).finally(() => {
       activeModelLoads--; completedModelLoads++; modelProgress();
-      if (job.prio < 6) renderer.shadowMap.needsUpdate = true;
-      if (scene && timeMode !== 'day') {
-        clearTimeout(_timeSyncTimer);
-        _timeSyncTimer = setTimeout(() => { if (scene) applyTimeToObject(scene, timeMode); }, 60);
-      }
       setTimeout(pumpModels, 0);
     });
   }
@@ -2136,12 +2123,11 @@ function placeShopGLB(cfg) {
     }
     enlargeShop(model, cfg, 'shop_model');
     scene.add(model);
-    registerCullable(model, cfg.group);
+    registerStatic(model, cfg.group);
     registerWalkable(model);
     // 全场景所有店铺一律启用三角形级高精度实体墙体/窗格/柜架碰撞：所有墙面均不可穿透，只能从门进、从门出
     registerSolidWalls(model);
     registerCameraOccluders(model);
-    if (T.__queueBVHWarmup) T.__queueBVHWarmup(model, !!cfg.core);
     // 泰西格物斋加载完成后，使用原始未拆分的桃花树与两棵金秋树原型种到全街两侧及上元灯会广场周边
     if (cfg.id === 'foreign') plantTaixiTreesFromGLB(taixiTreeProtos);
     return model;
@@ -2475,7 +2461,7 @@ function plantTaixiTreesFromGLB(protosOrModel) {
     tree.scale.setScalar(sc);
     tree.rotation.y = rot;
     scene.add(tree);
-    registerCullable(tree);
+    registerStatic(tree, null, false);
     groundShadow(scene, x, z, 5.4, 5.4, .38);
   });
 }
@@ -2491,7 +2477,7 @@ function placeShangyuanTower() {
     model.scale.setScalar(2.325);
     model.position.set(0, 0, 241.0 + STREET_EXT);
     scene.add(model);
-    registerCullable(model);
+    registerStatic(model);
     registerWalkable(model, true);
     registerCameraOccluders(model);
     glbState.lanternTower = true;
@@ -2618,13 +2604,13 @@ function placePlazaStalls() {
       model.rotation.y = st.rotY;
       enlargeShop(model, st, 'plaza_model');
       scene.add(model);
-      registerCullable(model);
+      registerStatic(model);
       registerWalkable(model);
       registerSolidWalls(model);
       registerCameraOccluders(model);
       glbState[st.key] = true;
       return model;
-    }).catch(err => console.warn('广场商铺加载失败:', st.name, err))
+    })
   ));
 }
 const WELL_X = -8.20, WELL_Z = -17.8;
@@ -2965,10 +2951,8 @@ function setTimeMode(forceMode) {
     fillLight.intensity = p.fillInt;
   }
   if (renderer) renderer.toneMappingExposure = p.exposure;
-  streetPointLights.forEach(l => {
-    l.intensity = p.streetLightInt;
-    l.visible = l.intensity > 0;
-  });
+  streetPointLights.forEach(l => { l.intensity = p.streetLightInt; });
+  updateStreetLights();
   if (playerAuraLight) {
     playerAuraLight.intensity = p.playerAuraInt;
     playerAuraLight.visible = p.playerAuraInt > 0;
@@ -3026,6 +3010,7 @@ function placeMingLanternSystem() {
   });
 
   const streetPostPromise = loadGLB('assets/models/Ming_Street_Lantern.glb', 'ming_street_lantern').then(proto => {
+    const posts = [];
     proto.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     streetZ.forEach((z, zi) => {
       [-1, 1].forEach((s, si) => {
@@ -3035,7 +3020,7 @@ function placeMingLanternSystem() {
         post.rotation.y = s < 0 ? 0 : Math.PI;
         post.scale.setScalar(POST_SC);
         lanternRoot.add(post);
-        registerCullable(post);
+        posts.push(post);
         registerSolidWalls(post);
         groundShadow(scene, x, z, 2.15, 2.15, .42);
         const lx = x - s * 0.68 * POST_SC;
@@ -3052,7 +3037,7 @@ function placeMingLanternSystem() {
       post.rotation.y = rotY;
       post.scale.setScalar(sc);
       lanternRoot.add(post);
-      registerCullable(post);
+      posts.push(post);
       registerSolidWalls(post);
       groundShadow(scene, x, z, 2.45, 2.45, .42);
       const lx = x + Math.cos(rotY) * 0.68 * sc;
@@ -3060,10 +3045,11 @@ function placeMingLanternSystem() {
       addLanternHalo(lx, 2.85 * sc, lz, 4.4, false, pi * 0.9 + 0.6);
       addGroundLightPuddle(lx, lz, 12.0);
     });
+    batchLamps(posts, false);
     glbState.mingStreetLantern = true;
     applyTimeToObject(lanternRoot, timeMode);
     setTimeMode(timeMode);
-  }).catch(err => console.warn('明代宫灯柱 GLB 加载失败:', err));
+  });
 
   const hangingPromise = loadGLB('assets/models/Ming_Hanging_Lantern.glb', 'ming_hanging_lantern').then(proto => {
     proto.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
@@ -3076,7 +3062,6 @@ function placeMingLanternSystem() {
       const curve = new T.QuadraticBezierCurve3(pA, mid, pB);
       const rope = new T.Mesh(new T.TubeGeometry(curve, 24, 0.035, 6, false), ropeMat);
       lanternRoot.add(rope);
-      registerCullable(rope);
 
       const curSpan = spanIdx++;
       tList.forEach((u, ui) => {
@@ -3088,7 +3073,6 @@ function placeMingLanternSystem() {
         lObj.position.copy(pt);
         lObj.scale.setScalar(sc);
         lanternRoot.add(lObj);
-        registerCullable(lObj);
         const phase = curSpan * 1.31 + ui * 1.17;
         swayingLanterns.push({ obj: lObj, phase, amp: 0.032 + (ui === Math.floor(tList.length / 2) ? 0.010 : 0) });
         addLanternHalo(pt.x, pt.y - 0.47 * sc, pt.z, 1.95 * sc, true, phase);
@@ -3170,18 +3154,20 @@ function placeMingLanternSystem() {
       }
     });
 
+    batchLamps(swayingLanterns.map(s => s.obj), true);
     glbState.mingHangingLantern = true;
     applyTimeToObject(lanternRoot, timeMode);
     setTimeMode(timeMode);
-  }).catch(err => console.warn('明代过街花灯 GLB 加载失败:', err));
+  });
 
   return Promise.all([streetPostPromise, hangingPromise]);
 }
 
+let renderScale = 1;
 function resizeStreet() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1, Math.sqrt(1600000 / (innerWidth * innerHeight))));
+  renderer.setPixelRatio(renderScale * Math.min(devicePixelRatio, 1, Math.sqrt(1600000 / (innerWidth * innerHeight))));
   renderer.setSize(innerWidth, innerHeight);
 }
 
@@ -3219,7 +3205,10 @@ function buildStreet() {
   scene.add(playerAuraLight);
 
   const makeSlabTex = (rx, ry) => {
-    const tex = new T.TextureLoader().load(encodeURI('assets/images/第二章/street_stone_tile.jpg'));
+    let tex;
+    glbLoads.push(new Promise((resolve, reject) => {
+      tex = new T.TextureLoader().load(encodeURI('assets/images/第二章/street_stone_tile.jpg'), resolve, undefined, reject);
+    }));
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
     tex.repeat.set(rx, ry);
     if (T.sRGBEncoding) tex.encoding = T.sRGBEncoding;
@@ -3243,11 +3232,11 @@ function buildStreet() {
   [-51.0, 51.0].forEach(x => box(72.0, .34, .64, mat('#6a665d'), x, .16, 166.0 + STREET_EXT));
   towerGlowTop = new T.PointLight(0xffc266, 1.55, 132); towerGlowTop.position.set(0, 27, 241.0 + STREET_EXT); scene.add(towerGlowTop);
   towerGlowFront = new T.PointLight(0xffb454, 0.95, 92); towerGlowFront.position.set(0, 11.2, 199.0 + STREET_EXT); scene.add(towerGlowFront);
-  glbLoads.push(placeShangyuanTower().catch(err => console.warn('上元灯楼 GLB 加载失败:', err)));
+  glbLoads.push(placeShangyuanTower());
   glbLoads.push(placePlazaStalls());
   // 1.5x 等比放大北门（z = -24.0）与南门（z = 166.0 + STREET_EXT）
-  glbLoads.push(placeMingGate('assets/models/North_Gate.glb?v=20261123aa', 'north_gate', -24.0, 0).catch(err => console.warn('北门 GLB 加载失败:', err)));
-  glbLoads.push(placeMingGate('assets/models/South_Gate.glb?v=20261123aa', 'south_gate', 166.0 + STREET_EXT, 0).catch(err => console.warn('南门 GLB 加载失败:', err)));
+  glbLoads.push(placeMingGate('assets/models/North_Gate.glb?v=20261123aa', 'north_gate', -24.0, 0));
+  glbLoads.push(placeMingGate('assets/models/South_Gate.glb?v=20261123aa', 'south_gate', 166.0 + STREET_EXT, 0));
   glbLoads.push(placeMingLanternSystem());
 
   for (let z = -15; z <= 156 + STREET_EXT; z += 10.5) box(22.2, .014, .30, mat('#6e6a61'), 0, .03, z);
@@ -3257,7 +3246,7 @@ function buildStreet() {
     if (cfg.kind === 'street') {
       makeBuilding(cfg, true);
       if (cfg.glb) {
-        glbLoads.push(placeShopGLB(cfg).catch(err => console.warn('商铺 GLB 加载失败，保留程序化铺面:', cfg.name, err)));
+        glbLoads.push(placeShopGLB(cfg));
       }
     } else if (cfg.kind === 'plaza') {
       const doorX = cfg.x + Math.sin(cfg.rotY) * (3.45 * cfg.sc);
@@ -3286,7 +3275,7 @@ function buildStreet() {
       const sh = groundShadow(scene, x, z, 1.02, .88, .55);
       walkers.push({ obj: person, sh, x, z, dir: i % 2 ? -1 : 1, speed: 1.35 + (i % 3) * .18, phase: i * 1.3, limbs, baseY: person.position.y });
     }
-  }).catch(err => console.warn('竹纹袍路人 GLB 加载失败:', err)));
+  }));
   glbLoads.push(loadGLB('assets/models/peony-fan-walker.glb', 'peony_fan_walker').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
@@ -3301,7 +3290,7 @@ function buildStreet() {
     scene.add(person);
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.45, phase: 0, limbs: [], mixer, baseY: person.position.y });
-  }).catch(err => console.warn('牡丹扇路人 GLB 加载失败:', err)));
+  }));
   glbLoads.push(loadGLB('assets/models/Changan_Chibi.glb', 'changan_chibi').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
@@ -3315,7 +3304,7 @@ function buildStreet() {
     scene.add(person);
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.52, phase: 2.1, limbs, baseY: person.position.y });
-  }).catch(err => console.warn('长安路人 GLB 加载失败:', err)));
+  }));
   glbLoads.push(loadGLB('assets/models/Apricot_Chibi.glb', 'apricot_chibi').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
@@ -3329,7 +3318,7 @@ function buildStreet() {
     scene.add(person);
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.4, phase: 3.2, limbs, baseY: person.position.y });
-  }).catch(err => console.warn('杏橙衣路人 GLB 加载失败:', err)));
+  }));
   glbLoads.push(loadGLB('assets/models/BrownHairYouth.glb', 'brown_hair_youth').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
@@ -3343,7 +3332,7 @@ function buildStreet() {
     scene.add(person);
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.48, phase: 4.1, limbs, baseY: person.position.y });
-  }).catch(err => console.warn('棕发青衣路人 GLB 加载失败:', err)));
+  }));
   glbLoads.push(loadGLB('assets/models/Zhuyue_Chibi.glb', 'zhuyue_chibi').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
@@ -3357,7 +3346,7 @@ function buildStreet() {
     scene.add(person);
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.42, phase: 5.0, limbs, baseY: person.position.y });
-  }).catch(err => console.warn('竹月路人 GLB 加载失败:', err)));
+  }));
   glbLoads.push(loadGLB('assets/models/Qingzhi_Chibi.glb', 'qingzhi_chibi').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
@@ -3371,7 +3360,7 @@ function buildStreet() {
     scene.add(person);
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.46, phase: 5.7, limbs, baseY: person.position.y });
-  }).catch(err => console.warn('青栀路人 GLB 加载失败:', err)));
+  }));
   glbLoads.push(loadGLB('assets/models/RedRobeWalker.glb', 'red_robe_walker').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
@@ -3385,7 +3374,7 @@ function buildStreet() {
     scene.add(person);
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.44, phase: 6.4, limbs, baseY: person.position.y });
-  }).catch(err => console.warn('红衣路人 GLB 加载失败:', err)));
+  }));
   glbLoads.push(loadGLB('assets/models/BlueRobeWalker.glb', 'blue_robe_walker').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
@@ -3399,7 +3388,7 @@ function buildStreet() {
     scene.add(person);
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.5, phase: 7.1, limbs, baseY: person.position.y });
-  }).catch(err => console.warn('蓝衣路人 GLB 加载失败:', err)));
+  }));
   glbLoads.push(loadGLB('assets/models/LavenderHanfuWalker.glb', 'lavender_hanfu_walker').then(person => {
     person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     person.updateMatrixWorld(true);
@@ -3413,7 +3402,7 @@ function buildStreet() {
     scene.add(person);
     const sh = groundShadow(scene, x, z, 1.02, .88, .55);
     walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.42, phase: 7.8, limbs, baseY: person.position.y });
-  }).catch(err => console.warn('淡紫汉服路人 GLB 加载失败:', err)));
+  }));
 
   // 主角：开场立于北门外正中（z = -34.0），身高约 1.70 米，在 1.5x 宏大场景中清晰醒目且进出各店门洞从容自如
   player = new T.Group();
@@ -3444,7 +3433,7 @@ function buildStreet() {
     player.userData.glbModel = model;
     player.userData.glbBaseY = model.position.y;
     glbState.player = true;
-  }).catch(err => console.warn('主角 GLB 加载失败:', err)));
+  }));
   playerShadow = groundShadow(scene, 0, -34.0, 0.96, 0.80, .85);
   camera.position.set(0, 3.40, -39.85);
 
@@ -3467,12 +3456,13 @@ function buildStreet() {
   viewport.appendChild(renderer.domElement);
   const pmrem = new T.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
-  new T.RGBELoader().setDataType(T.HalfFloatType).load(
-    assetURL('wide_street_hdr', 'assets/hdri/wide_street_01_2k.hdr'), tex => {
-      scene.environment = pmrem.fromEquirectangular(tex).texture;
-      tex.dispose(); pmrem.dispose();
-      if (timeMode !== 'day') applyTimeToObject(scene, timeMode);
-    }, undefined, err => console.warn('HDRI 加载失败，保留半球光:', err));
+  glbLoads.push(new Promise((resolve, reject) => {
+    new T.RGBELoader().setDataType(T.HalfFloatType).load(
+      assetURL('wide_street_hdr', 'assets/hdri/wide_street_01_2k.hdr'), resolve, undefined, reject);
+  }).then(tex => {
+    scene.environment = pmrem.fromEquirectangular(tex).texture;
+    tex.dispose(); pmrem.dispose();
+  }));
 }
 
 const tagEls = [];
@@ -4163,41 +4153,193 @@ function updateFloorNav() {
   el.classList.remove('hidden');
 }
 
-// 只控制渲染可见性，行走、碰撞和相机继续使用原始网格。
-const streetViewDistance = 78;
-const cullables = [];
-function registerCullable(root, distantShop) {
+// 按原材质合批，顶点采用模型摆放后的世界坐标。仅生成远景绘制副本。
+function batchSurface(parts) {
+  let vertices = 0, count = 0;
+  for (const { geometry: g } of parts) {
+    vertices += g.attributes.position.count;
+    count += g.index ? g.index.count : g.attributes.position.count;
+  }
+  const xyz = new Float32Array(vertices * 3);
+  const normals = new Float32Array(vertices * 3);
+  const uv = new Float32Array(vertices * 2);
+  const indices = new Uint32Array(count);
+  const v = new T.Vector3(), normalMatrix = new T.Matrix3();
+  let base = 0, offset = 0;
+  for (const mesh of parts) {
+    const g = mesh.geometry, attr = g.attributes;
+    normalMatrix.getNormalMatrix(mesh.matrixWorld);
+    for (let i = 0; i < attr.position.count; i++) {
+      v.fromBufferAttribute(attr.position, i).applyMatrix4(mesh.matrixWorld).toArray(xyz, (base+i)*3);
+      v.fromBufferAttribute(attr.normal, i).applyNormalMatrix(normalMatrix).toArray(normals, (base+i)*3);
+    }
+    if (attr.uv) uv.set(attr.uv.array, base*2);
+    const n = g.index ? g.index.count : attr.position.count;
+    for (let i = 0; i < n; i++) indices[offset++] = base + (g.index ? g.index.array[i] : i);
+    base += attr.position.count;
+  }
+  const [reduced] = MeshoptSimplifier.simplify(indices, xyz, 3, Math.floor(count/60)*3,
+    .025, ['ErrorAbsolute', 'LockBorder', 'Permissive', 'Prune']);
+  const draw = reduced.length ? reduced : indices;
+  const [remap, size] = MeshoptSimplifier.compactMesh(draw);
+  const geometry = new T.BufferGeometry();
+  function copy(name, source, stride) {
+    const data = new Float32Array(size * stride);
+    for (let i = 0; i < remap.length; i++) {
+      const dst = remap[i];
+      if (dst >= size) continue;
+      for (let j = 0; j < stride; j++) data[dst*stride+j] = source[i*stride+j];
+    }
+    geometry.setAttribute(name, new T.BufferAttribute(data, stride));
+  }
+  copy('position', xyz, 3);
+  copy('normal', normals, 3);
+  copy('uv', uv, 2);
+  geometry.setIndex(new T.BufferAttribute(draw, 1));
+  const batch = new T.Mesh(geometry, parts[0].material);
+  if (draw.length > 3000) {
+    const [distant] = MeshoptSimplifier.simplify(draw, geometry.attributes.position.array, 3,
+      Math.floor(draw.length / 30) * 3, .08, ['ErrorAbsolute', 'Permissive', 'Prune']);
+    if (distant.length) {
+      const horizon = new T.BufferGeometry();
+      for (const key in geometry.attributes) horizon.setAttribute(key, geometry.attributes[key]);
+      horizon.setIndex(new T.BufferAttribute(distant, 1));
+      batch.userData.levels = [geometry, horizon];
+    }
+  }
+  batch.receiveShadow = batch.castShadow = true;
+  return batch;
+}
+
+const streetBatches = [];
+const walkerDraws = [];
+async function prepareDistantDraws() {
+  if (!window.MeshoptSimplifier?.supported) return;
+  await MeshoptSimplifier.ready;
+  let start = performance.now();
+  for (const root of staticBuildings) {
+    const groups = new Map();
+    root.updateMatrixWorld(true);
+    for (const child of root.children) {
+      if (child.name === 'furn-cluster') continue;
+      child.traverseVisible(o => {
+        if (!o.isMesh) return;
+        if (!groups.has(o.material)) groups.set(o.material, []);
+        groups.get(o.material).push(o);
+      });
+    }
+    const batch = new T.Group();
+    batch.userData.skipTimeTint = true;
+    for (const parts of groups.values()) {
+      batch.add(batchSurface(parts));
+      if (performance.now() - start > 28) {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        start = performance.now();
+      }
+    }
+    batch.visible = false;
+    scene.add(batch);
+    streetBatches.push({ root, batch, bounds: new T.Box3().setFromObject(root) });
+    streetStage('正在准备街景 · ' + streetBatches.length + '/' + staticBuildings.length);
+  }
+  streetStage('正在准备街上行人…');
+  for (const { obj: root } of walkers) {
+    root.updateMatrixWorld(true);
+    root.traverseVisible(mesh => {
+      if (!mesh.isMesh || mesh.isSkinnedMesh) return;
+      const full = mesh.geometry, pos = full.attributes.position;
+      if (!full.index || full.index.count < 30000 || full.groups.length || !pos.array || !(pos.array instanceof Float32Array)) return;
+      const [indices] = MeshoptSimplifier.simplify(full.index.array, pos.array, 3, Math.floor(full.index.count / 30) * 3,
+        .003 / mesh.matrixWorld.getMaxScaleOnAxis(), ['LockBorder', 'ErrorAbsolute']);
+      if (!indices.length || indices.length >= full.index.count) return;
+      const far = new T.BufferGeometry();
+      for (const key in full.attributes) far.setAttribute(key, full.attributes[key]);
+      far.setIndex(new T.BufferAttribute(indices, 1));
+      walkerDraws.push({ root, mesh, full, far });
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+}
+
+function renderStreet() {
+  for (const { root, batch, bounds } of streetBatches) {
+    const distance = bounds.distanceToPoint(camera.position);
+    batch.visible = distance > 24;
+    if (batch.visible) for (const part of batch.children) {
+      const levels = part.userData.levels;
+      if (levels) part.geometry = levels[distance > 85 ? 1 : 0];
+    }
+    root.visible = !batch.visible;
+  }
+  for (const d of walkerDraws) {
+    if (d.root.visible && camera.position.distanceToSquared(d.root.position) > 100) d.mesh.geometry = d.far;
+  }
+  try { renderer.render(scene, camera); }
+  finally {
+    for (const d of walkerDraws) d.mesh.geometry = d.full;
+    for (const { root, batch } of streetBatches) {
+      root.visible = true;
+      batch.visible = false;
+    }
+  }
+}
+
+const staticBuildings = [];
+const interiors = [];
+function registerStatic(root, placeholder, building = true) {
   root.updateMatrixWorld(true);
-  // 建筑和灯饰子件不移动。悬灯的根节点仍能随风旋转。
-  root.traverse(node => { if (node !== root) node.matrixAutoUpdate = false; });
-  if (root.parent === scene) root.matrixAutoUpdate = false;
-  const bounds = new T.Box3().setFromObject(root);
-  const furn = root.children.filter(c => c.name === 'furn-cluster')
-    .map(obj => ({ obj, bounds: new T.Box3().setFromObject(obj) }));
-  const facade = distantShop ? distantShop.children.filter(c => !c.userData.shopId && !c.userData.keep) : [];
-  for (const part of facade) part.visible = false;
-  cullables.push({ root, bounds, furn, facade });
+  root.traverse(node => { node.matrixAutoUpdate = false; });
+  if (building) staticBuildings.push(root);
+  if (placeholder) {
+    for (const part of placeholder.children) {
+      if (!part.userData.shopId && !part.userData.keep) part.visible = false;
+    }
+  }
+  for (const obj of root.children) {
+    if (obj.name === 'furn-cluster') interiors.push({ obj, bounds: new T.Box3().setFromObject(obj) });
+  }
+}
+
+// 同一模型的灯饰共享几何和材质，直接复用每个部件的世界矩阵。
+const lampBatches = [];
+function batchLamps(roots, moving) {
+  const groups = new Map();
+  for (const root of roots) {
+    root.updateMatrixWorld(true);
+    root.traverseVisible(o => {
+      if (!o.isMesh) return;
+      const key = o.geometry.id + ':' + o.material.id;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(o);
+    });
+    root.visible = false;
+  }
+  for (const parts of groups.values()) {
+    const first = parts[0];
+    const batch = new T.InstancedMesh(first.geometry, first.material, parts.length);
+    batch.castShadow = first.castShadow;
+    batch.receiveShadow = first.receiveShadow;
+    batch.frustumCulled = false;
+    batch.userData.skipTimeTint = true; // 原节点负责昼夜材质更新
+    parts.forEach((part, i) => batch.setMatrixAt(i, part.matrixWorld));
+    scene.add(batch);
+    if (moving) lampBatches.push({ batch, parts });
+  }
+}
+// 固定同时参与计算的近处点光源数量，避免沿街走动时重复编译着色器。
+function updateStreetLights() {
+  const cp = camera.position;
+  streetPointLights.sort((a, b) => a.position.distanceToSquared(cp) - b.position.distanceToSquared(cp));
+  streetPointLights.forEach((light, i) => { light.visible = light.intensity > 0 && i < 4; });
 }
 let _cullTimer = 0;
 function updateDistanceCulling(dt) {
   _cullTimer -= dt;
-  if (_cullTimer > 0 || !camera) return;
+  if (_cullTimer > 0) return;
   _cullTimer = 0.1;
   const cp = camera.position;
-  for (const { root, bounds, furn, facade } of cullables) {
-    const distance = bounds.distanceToPoint(cp);
-    root.visible = distance < streetViewDistance;
-    // 远处用已有的轻量铺面延续街景，门口交互始终留在原位。
-    for (const part of facade) part.visible = !root.visible && distance < 245;
-    if (!root.visible) continue;
-    for (const f of furn) f.obj.visible = f.bounds.distanceToPoint(cp) < 23;
-  }
-  const preset = TIME_PRESETS[timeMode];
-  if (preset.haloOpacity > 0) {
-    const rangeSq = streetViewDistance ** 2;
-    for (const h of lanternHaloSprites) h.sprite.visible = cp.distanceToSquared(h.sprite.position) < rangeSq;
-    for (const m of puddleMeshes) m.visible = cp.distanceToSquared(m.position) < rangeSq;
-  }
+  if (timeMode !== 'day') updateStreetLights();
+  for (const f of interiors) f.obj.visible = f.bounds.distanceToPoint(cp) < 23;
   for (const w of walkers) {
     w.sh.visible = w.obj.visible = cp.distanceToSquared(w.obj.position) < 26 * 26;
   }
@@ -4205,17 +4347,22 @@ function updateDistanceCulling(dt) {
 
 function animate(now) {
   requestAnimationFrame(animate);
-  if (document.hidden || phase === 'intro' || phase === 'shop' || phase === 'end' || window.__GAME_BOOT__.state.error) return;
-  const dt = Math.min(.05, (now - lastTime) / 1000 || .016); lastTime = now;
+  if (document.hidden || phase === 'intro' || phase === 'loading' || phase === 'shop' || phase === 'end' || window.__GAME_BOOT__.state.error) return;
+  const elapsed = now - lastTime;
+  const dt = Math.min(.05, elapsed / 1000 || .016); lastTime = now;
   const t = now / 1000;
   if (!paused) updateStreet(dt, t);
   updateDistanceCulling(dt);
   // 过街明代花灯随微风轻摇 + 黄昏/夜晚烛火微颤光晕
   for (let i = 0; i < swayingLanterns.length; i++) {
     const sw = swayingLanterns[i];
-    if (!sw.obj.visible) continue;
     sw.obj.rotation.z = Math.sin(t * 1.45 + sw.phase) * sw.amp;
     sw.obj.rotation.x = Math.cos(t * 1.12 + sw.phase * 1.3) * sw.amp * 0.55;
+    sw.obj.updateMatrixWorld();
+  }
+  for (const { batch, parts } of lampBatches) {
+    for (let i = 0; i < parts.length; i++) batch.setMatrixAt(i, parts[i].matrixWorld);
+    batch.instanceMatrix.needsUpdate = true;
   }
   if (timeMode !== 'day' && lanternHaloSprites.length) {
     const baseOp = (TIME_PRESETS[timeMode] || TIME_PRESETS.night).haloOpacity;
@@ -4235,7 +4382,7 @@ function animate(now) {
     if (Math.abs(wellSpinTarget - wellSpin) < .01) wellSpin = wellSpinTarget;
   }
   if (renderer && !document.hidden) {
-    try { renderer.render(scene, camera); }
+    try { renderStreet(); }
     catch (err) { paused = true;window.__GAME_BOOT__.fail('三维画面未能完成显示，请点击下方重新打开。', err); }
   }
 }
@@ -4567,11 +4714,19 @@ function beginCurtain(list, mode, next) {
   show(curtain); renderCurtain(seq[0]);
   curtain.dataset.next = next;
 }
-function jumpToChapter2() {
-  prepareStreet();
+async function jumpToChapter2(withStory = false) {
   if (phase !== 'intro' && phase !== 'streetIntro') return;
   cancelAnimationFrame(holdRAF);
-  hide(cardMask); cardMask.dataset.from = '';
+  phase = 'loading';
+  hide($('btnSkipToCh2'));
+  hide(cardMask);
+  show(curtain);
+  curtain.style.background = '#171310';
+  curtainInner.innerHTML = '<h1 class="c-title">京师烟火</h1><div class="c-sub">第二章 · 万历三十三年</div>';
+  curtainNext.textContent = streetStatus;
+  if (!(await prepareStreet())) return;
+  if (withStory) { startStreetIntro(); return; }
+  cardMask.dataset.from = '';
   hide(curtain);
   clearKeys();
   phase = 'street';
@@ -4579,6 +4734,7 @@ function jumpToChapter2() {
   show(hud);
 }
 function advanceCurtain(force) {
+  if (phase === 'loading') return;
   if (!scene) setTimeout(prepareStreet, 0);
   const cur = seq[seqIdx];
   if (cur) {
@@ -4599,7 +4755,7 @@ function advanceCurtain(force) {
   const next = curtain.dataset.next;
   hide(curtain);
   if (next === 'montage') beginCurtain(D.montage, 'dark', 'street');
-  else if (next === 'street') startStreetIntro();
+  else if (next === 'street') jumpToChapter2(true);
   else if (next === 'walk') { clearKeys(); phase = 'street'; paused = false; show(hud); }
   else if (next === 'ch3') beginCurtain(D.ch3, 'dark', 'ch4');
   else if (next === 'ch4') beginCurtain(D.ch4, 'dark', 'finale');
@@ -5154,18 +5310,64 @@ function showEndCard() {
 }
 
 /* ================= 启动 ================= */
+// 在幕布后先上传原始网格和贴图，避免首次走到某家店时集中上传。
+function warmStreetBuffers() {
+  const overview = new T.OrthographicCamera(-120, 120, 245, -245, 1, 700);
+  overview.position.set(0, 400, 160);
+  overview.up.set(0, 0, -1);
+  overview.lookAt(0, 0, 160);
+  renderer.setViewport(0, 0, 16, 16);
+  try { renderer.render(scene, overview); }
+  finally { renderer.setViewport(0, 0, innerWidth, innerHeight); }
+  renderer.shadowMap.needsUpdate = true;
+}
+let streetStatus = '正在载入街景…';
+function streetStage(message) {
+  streetStatus = message;
+  if (phase === 'loading') curtainNext.textContent = message;
+}
 function prepareStreet() {
-  if (scene) return;
-  try { buildStreet(); }
-  catch (err) { window.__GAME_BOOT__.fail('街景未能初始化，请重新打开游戏。', err); return; }
+  if (!streetReady) streetReady = loadStreet().catch(err => {
+    window.__GAME_BOOT__.fail('街景未能完整载入，请重新打开游戏。', err);
+    return false;
+  });
+  return streetReady;
+}
+async function loadStreet() {
+  buildStreet();
   makeTags();
   camera.position.set(0, 3.40, -39.85);
   camera.lookAt(0, 1.28, -34.0);
   D.shops.filter(s => s.glb).forEach(cfg => {
-    placeShopGLB(cfg).catch(err => console.warn('GLB 铺面加载失败，保留程序化铺面:', cfg.id, err));
+    glbLoads.push(placeShopGLB(cfg));
   });
-  placeWellGLB(WELL_X, WELL_Z).catch(err => console.warn('水井加载失败:', err));
+  glbLoads.push(placeWellGLB(WELL_X, WELL_Z));
+  await Promise.all(glbLoads);
+  glbLoads.length = 0;
+  streetStage('正在准备街道与楼梯…');
+  await T.__warmStreetBVH();
+  await prepareDistantDraws();
+  streetStage('正在准备建筑与贴图…');
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  warmStreetBuffers();
+  streetStage('即将进入京师…');
+  updateDistanceCulling(1);
+  renderStreet();
+  // 在幕布后决定三维画布分辨率，避免行走中重建显存缓冲区。
+  const times = [];
+  for (let i = 0; i < 9; i++) {
+    const now = await new Promise(resolve => requestAnimationFrame(resolve));
+    times.push(now);
+    renderStreet();
+  }
+  const intervals = times.slice(2).map((t, i) => t - times[i + 1]).sort((a, b) => a - b);
+  if (intervals[3] > 35) {
+    renderScale = .85;
+    resizeStreet();
+    renderStreet();
+  }
   requestAnimationFrame(animate);
+  return true;
 }
 function init() {
   beginCurtain(D.intro, 'dark', 'montage');
@@ -5243,13 +5445,14 @@ function init() {
     choice: () => storyChoice,
     prophecy: () => prophecyText,
     cur: () => { const c = seq[seqIdx]; return c ? { k: c.k, idx: seqIdx, len: seq.length, next: curtain.dataset.next, who: c.who, text: (c.text || c.q || c.prompt || c.main || '') .slice(0, 24) } : null; },
-    skipIntro: () => {
+    skipIntro: async () => {
       let guard = 0;
-      while (phase !== 'street' && guard++ < 400) {
+      while (phase !== 'street' && phase !== 'loading' && guard++ < 400) {
         const c = seq[seqIdx];
         if (c && c.k === 'hold') c._done = true;
         if (c && c.k === 'card') { hide(cardMask); cardMask.dataset.from = ''; seqIdx++; continue; }
         advanceCurtain();
+        if (phase === 'loading' && !(await streetReady)) return;
       }
     }
   };
