@@ -2136,7 +2136,7 @@ function placeShopGLB(cfg) {
     }
     enlargeShop(model, cfg, 'shop_model');
     scene.add(model);
-    registerCullable(model);
+    registerCullable(model, cfg.group);
     registerWalkable(model);
     // 全场景所有店铺一律启用三角形级高精度实体墙体/窗格/柜架碰撞：所有墙面均不可穿透，只能从门进、从门出
     registerSolidWalls(model);
@@ -2144,8 +2144,6 @@ function placeShopGLB(cfg) {
     if (T.__queueBVHWarmup) T.__queueBVHWarmup(model, !!cfg.core);
     // 泰西格物斋加载完成后，使用原始未拆分的桃花树与两棵金秋树原型种到全街两侧及上元灯会广场周边
     if (cfg.id === 'foreign') plantTaixiTreesFromGLB(taixiTreeProtos);
-    // 真模型就位后，隐藏同一位置的程序化墙体；点击区与门前引导圈保留
-    if (cfg.group) cfg.group.children.forEach(c => { if (!c.userData.shopId && !c.userData.keep) c.visible = false; });
     return model;
   });
 }
@@ -2591,8 +2589,7 @@ function placeMingGate(url, key, zPos, rotY) {
     model.scale.setScalar(WORLD_SCALE);
     model.position.set(0, -0.035, zPos);
     if (rotY) model.rotation.y = rotY;
-    scene.add(model);
-    registerCullable(model);
+    scene.add(model); // 保留街道尽头的南北门轮廓
     registerWalkable(model);
     registerSolidWalls(model);
     registerCameraOccluders(model);
@@ -2673,7 +2670,7 @@ let _haloTexGold = null, _haloTexRed = null, _puddleTex = null;
 
 const TIME_PRESETS = {
   day: {
-    fogColor: 0xe4d2b0, fogNear: 26, fogFar: 56, fogNearOv: 300, fogFarOv: 820,
+    fogColor: 0xcadbe5, fogNear: 100, fogFar: 365, fogNearOv: 300, fogFarOv: 820,
     hemiSky: 0xfff3da, hemiGround: 0x8a7558, hemiInt: 0.55,
     sunColor: 0xffe6b8, sunInt: 0.78, sunOffset: [46, 20, -24],
     fillColor: 0xbfd0d6, fillInt: 0.25,
@@ -2685,7 +2682,7 @@ const TIME_PRESETS = {
     stars: false, moon: false, duskSun: false
   },
   dusk: {
-    fogColor: 0xd08456, fogNear: 24, fogFar: 54, fogNearOv: 260, fogFarOv: 740,
+    fogColor: 0xc08c84, fogNear: 90, fogFar: 330, fogNearOv: 260, fogFarOv: 740,
     hemiSky: 0xffb87c, hemiGround: 0x4f3536, hemiInt: 0.46,
     sunColor: 0xff8a3c, sunInt: 0.92, sunOffset: [64, 12.5, 32],
     fillColor: 0x8f76ab, fillInt: 0.24,
@@ -2697,7 +2694,7 @@ const TIME_PRESETS = {
     stars: false, moon: false, duskSun: true
   },
   night: {
-    fogColor: 0x0b1224, fogNear: 22, fogFar: 52, fogNearOv: 240, fogFarOv: 700,
+    fogColor: 0x0b1224, fogNear: 80, fogFar: 300, fogNearOv: 240, fogFarOv: 700,
     hemiSky: 0x2e4678, hemiGround: 0x1d130c, hemiInt: 0.23,
     sunColor: 0x7ea6e4, sunInt: 0.25, sunOffset: [-45, 48, 58],
     fillColor: 0x273961, fillInt: 0.12,
@@ -2764,7 +2761,7 @@ function addGroundLightPuddle(x, z, size) {
 function buildSkyTextures() {
   skyTextures.day = makeTex(16, 256, (c, w, h) => {
     const g = c.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#aebfc4'); g.addColorStop(.42, '#ded0ae'); g.addColorStop(1, '#f0dcb4');
+    g.addColorStop(0, '#72ace0'); g.addColorStop(.42, '#bedbf1'); g.addColorStop(1, '#e8eff4');
     c.fillStyle = g; c.fillRect(0, 0, w, h);
   });
   skyTextures.dusk = makeTex(16, 256, (c, w, h) => {
@@ -3193,7 +3190,7 @@ function buildStreet() {
   scene.matrixAutoUpdate = false;
   buildSkyTextures();
   scene.background = skyTextures.day;
-  scene.fog = new T.Fog(0xe4d2b0, 26, 56);
+  scene.fog = new T.Fog(TIME_PRESETS.day.fogColor, TIME_PRESETS.day.fogNear, TIME_PRESETS.day.fogFar);
 
   camera = new T.PerspectiveCamera(58, innerWidth / innerHeight, .12, 920);
 
@@ -4167,8 +4164,9 @@ function updateFloorNav() {
 }
 
 // 只控制渲染可见性，行走、碰撞和相机继续使用原始网格。
+const streetViewDistance = 78;
 const cullables = [];
-function registerCullable(root) {
+function registerCullable(root, distantShop) {
   root.updateMatrixWorld(true);
   // 建筑和灯饰子件不移动。悬灯的根节点仍能随风旋转。
   root.traverse(node => { if (node !== root) node.matrixAutoUpdate = false; });
@@ -4176,7 +4174,9 @@ function registerCullable(root) {
   const bounds = new T.Box3().setFromObject(root);
   const furn = root.children.filter(c => c.name === 'furn-cluster')
     .map(obj => ({ obj, bounds: new T.Box3().setFromObject(obj) }));
-  cullables.push({ root, bounds, furn });
+  const facade = distantShop ? distantShop.children.filter(c => !c.userData.shopId && !c.userData.keep) : [];
+  for (const part of facade) part.visible = false;
+  cullables.push({ root, bounds, furn, facade });
 }
 let _cullTimer = 0;
 function updateDistanceCulling(dt) {
@@ -4184,14 +4184,17 @@ function updateDistanceCulling(dt) {
   if (_cullTimer > 0 || !camera) return;
   _cullTimer = 0.1;
   const cp = camera.position;
-  for (const { root, bounds, furn } of cullables) {
-    root.visible = bounds.distanceToPoint(cp) < scene.fog.far + 3;
+  for (const { root, bounds, furn, facade } of cullables) {
+    const distance = bounds.distanceToPoint(cp);
+    root.visible = distance < streetViewDistance;
+    // 远处用已有的轻量铺面延续街景，门口交互始终留在原位。
+    for (const part of facade) part.visible = !root.visible && distance < 245;
     if (!root.visible) continue;
     for (const f of furn) f.obj.visible = f.bounds.distanceToPoint(cp) < 23;
   }
   const preset = TIME_PRESETS[timeMode];
   if (preset.haloOpacity > 0) {
-    const rangeSq = scene.fog.far ** 2;
+    const rangeSq = streetViewDistance ** 2;
     for (const h of lanternHaloSprites) h.sprite.visible = cp.distanceToSquared(h.sprite.position) < rangeSq;
     for (const m of puddleMeshes) m.visible = cp.distanceToSquared(m.position) < rangeSq;
   }
