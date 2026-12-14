@@ -3216,7 +3216,7 @@ function buildStreet() {
     return tex;
   };
   const groundTex = makeSlabTex(92, 112);
-  const roadWidth = 20.4;
+  const roadWidth = 16;
   const roadTex = makeSlabTex(4.6 * roadWidth / 22.5, 62);
   const plazaTex = makeSlabTex(36, 30);
   const ground = new T.Mesh(new T.PlaneGeometry(760, 940), new T.MeshLambertMaterial({ color: 0xe6e2d8, map: groundTex }));
