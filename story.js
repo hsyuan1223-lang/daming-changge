@@ -8,66 +8,66 @@ window.STORY = {
 
 /* ============ 第一章 · 命运的馈赠 ============ */
 intro: [
-  { k: 'title', bg: 'assets/images/第一章/cover.jpg', main: '不朽 · 大明长歌', sub: 'IMMORTAL · THE LONG SONG OF MING' },
-  { k: 'narr', bg: 'assets/images/第一章/dorm_desk.png', lines: [
+  { k: 'title', bg: 'assets/images/第一章/cover.webp', main: '不朽 · 大明长歌', sub: 'IMMORTAL · THE LONG SONG OF MING' },
+  { k: 'narr', bg: 'assets/images/第一章/dorm_desk.webp', lines: [
     '现代北京，某高校宿舍。午后三点的阳光穿过半拉的遮光窗帘，在空气里切出一道浮着微尘的光柱。',
     '桌上摊着划满荧光笔的《中国古代史（明清卷）》，书页停在「永乐迁都」与「甲申之变」之间。旁边一杯冰美式，一颗水珠正沿着杯壁缓缓滑落。',
     '钥匙串上挂着一枚青白玉平安扣——外婆在你本命年硬塞给你的，说贴身戴着能挡灾。你嫌红绳配玉扣太土，随手拴在了钥匙串上。'
   ]},
-  { k: 'narr', bg: 'assets/images/第一章/dorm_desk.png', lines: [
+  { k: 'narr', bg: 'assets/images/第一章/dorm_desk.webp', lines: [
     '你趴在臂弯里沉沉睡去。窗外的篮球声、蝉鸣声被一点点抽离，取而代之的是仿佛从历史深处传来的景山暮鼓，与边关战马的嘶鸣。',
     '电脑屏幕猛地闪过一道雪花噪点。杯壁上那颗水珠，终于滴落桌面。'
   ]},
   { k: 'hold', text: '黑暗中，你下意识攥紧了掌心那枚玉扣。' },
-  { k: 'narr', bg: 'assets/images/第一章/blood_drop.jpg', lines: [
+  { k: 'narr', bg: 'assets/images/第一章/blood_drop.webp', lines: [
     '一声清越悠长的玉石铮鸣，刺耳的耳鸣撕裂黑暗。',
     '再睁眼——一滴温热暗红的血珠从折断的枯枝上滴落，正好砸在你的眉心。'
   ]},
   { k: 'caption', text: '元末 · 焦土' },
-  { k: 'narr', bg: 'assets/images/第一章/scorched_earth.jpg', lines: [
+  { k: 'narr', bg: 'assets/images/第一章/scorched_earth.webp', lines: [
     '铅灰色的天幕低垂，焦黑的夯土残墙只剩半截，枯死的槐树枝头挂着破烂的草鞋。',
     '空气里弥漫着焦木味、腐草味与铁锈般的血腥气。远处浓烟滚滚，衣衫褴褛的流民推着独轮车、背着哭喊的幼童，在泥泞的官道上奔逃。',
     '你低头看自己的双手：潮牌卫衣的袖口，变成了粗糙扎肤、打着补丁的褐麻布衣。右手掌心里，死死攥着那枚玉平安扣——钥匙串不见了，红绳断了半截，玉身烫得像刚从炭火里捞出来。'
   ]},
-  { k: 'say', bg: 'assets/images/第一章/scorched_earth.jpg', who: '你', note: '被浓烟呛出眼泪', text: '搞什么……剧组整蛊？不对，谁家剧组敢放真火烧村子……这焦糊味呛得肺管子都在疼。我的手机呢？钥匙呢？……怎么就剩外婆这枚平安扣了？' },
-  { k: 'say', bg: 'assets/images/第一章/scorched_earth.jpg', who: '逃难老农', note: '狠狠撞了你肩膀一下', text: '后生！失心疯了不成？！溃兵的马队就要杀进村口了，不想被砍下脑袋当军功，就快往南边大营跑！' },
-  { k: 'narr', bg: 'assets/images/第一章/rescue_child.jpg', lines: [
+  { k: 'say', bg: 'assets/images/第一章/scorched_earth.webp', who: '你', note: '被浓烟呛出眼泪', text: '搞什么……剧组整蛊？不对，谁家剧组敢放真火烧村子……这焦糊味呛得肺管子都在疼。我的手机呢？钥匙呢？……怎么就剩外婆这枚平安扣了？' },
+  { k: 'say', bg: 'assets/images/第一章/scorched_earth.webp', who: '逃难老农', note: '狠狠撞了你肩膀一下', text: '后生！失心疯了不成？！溃兵的马队就要杀进村口了，不想被砍下脑袋当军功，就快往南边大营跑！' },
+  { k: 'narr', bg: 'assets/images/第一章/rescue_child.webp', lines: [
     '火光将夜空烧成暗红。你在混乱的人潮里踉跄奔逃，右侧泥坑里，一个五六岁的孩童被翻倒的柴车压住了脚踝，哭喊着娘亲。',
     '你出于本能扑过去搬开柴车。马蹄声，却已如催命鼓点般贴到了背后。'
   ]},
-  { k: 'narr', bg: 'assets/images/第一章/jade_crack.jpg', lines: [
+  { k: 'narr', bg: 'assets/images/第一章/jade_crack.webp', lines: [
     '一名乱兵骑马掠过，雪亮的腰刀带着破风声劈下。',
     '你重重跌入冰冷的泥水坑，掌心的平安扣狠狠磕在青石棱角上，发出一声细微却令人牙酸的「咔嚓」。',
     '视线边缘漫上浓重的血色暗角。呼吸声与心跳声逐渐拉长、平息，归于死寂。'
   ]},
-  { k: 'narr', bg: 'assets/images/第一章/revive_dawn.jpg', lines: [
+  { k: 'narr', bg: 'assets/images/第一章/revive_dawn.webp', lines: [
     '掌心的玉扣发出一声微弱的嗡鸣，一道温润的微光顺着指缝渗入心口。',
     '画面猛地重新亮起——清晨微冷的寒雾笼罩着死寂的废墟，乌鸦从焦树枝头惊飞，你从死人堆旁猛地坐起，大口大口地喘着粗气。',
     '被刀锋劈开的麻布衣下，皮肤完好无损，连一道白印都没有。摊开手掌——那枚青白玉平安扣上，裂开了一道贯穿圆环的细缝，却裂而未碎。'
   ]},
-  { k: 'say', bg: 'assets/images/第一章/revive_dawn.jpg', who: '你', note: '手指颤抖着摸过那道裂痕', text: '外婆总念叨，玉替人挡灾，玉裂了，人就平平安安……可那一刀明明把我的胸膛都劈穿了！' },
-  { k: 'say', bg: 'assets/images/第一章/cliff_sunrise.jpg', who: '你', text: '后来我发了疯似的试过——从悬崖跳下，替流民挡下流矢，甚至在瘟疫横行的死人沟里睡了一夜。无论受多重的伤，只要闭上眼再睁开，时间就像在我身上被强行撤回了一样。' },
-  { k: 'say', bg: 'assets/images/第一章/cliff_sunrise.jpg', who: '你', text: '老天爷把我从六百年后拽进这个烂透了的乱世，又给我一副死不了的躯壳……是不是因为，课本上那些意难平的遗憾，只有我能亲手改写？' },
+  { k: 'say', bg: 'assets/images/第一章/revive_dawn.webp', who: '你', note: '手指颤抖着摸过那道裂痕', text: '外婆总念叨，玉替人挡灾，玉裂了，人就平平安安……可那一刀明明把我的胸膛都劈穿了！' },
+  { k: 'say', bg: 'assets/images/第一章/cliff_sunrise.webp', who: '你', text: '后来我发了疯似的试过——从悬崖跳下，替流民挡下流矢，甚至在瘟疫横行的死人沟里睡了一夜。无论受多重的伤，只要闭上眼再睁开，时间就像在我身上被强行撤回了一样。' },
+  { k: 'say', bg: 'assets/images/第一章/cliff_sunrise.webp', who: '你', text: '老天爷把我从六百年后拽进这个烂透了的乱世，又给我一副死不了的躯壳……是不是因为，课本上那些意难平的遗憾，只有我能亲手改写？' },
   { k: 'caption', text: '洪武元年 · 北伐军营' },
-  { k: 'narr', bg: 'assets/images/第一章/ming_camp.jpg', lines: [
+  { k: 'narr', bg: 'assets/images/第一章/ming_camp.webp', lines: [
     '夜色如墨，篝火噼啪作响。绘着「日月大明」的赤色旌旗在华北平原的秋风中猎猎翻卷。',
     '你穿着一身明军百户号衣，站在辕门前，眼神早已褪去最初的惊恐，取而代之的是一种近乎中二的亢奋与自负。'
   ]},
-  { k: 'say', bg: 'assets/images/第一章/laozhou_bread.jpg', who: '同伍老兵 老周', note: '递来半块烤得焦香的麦饼', text: '常安兄弟，吃口热的吧！明日咱们先锋营就要随徐大将军合围元大都了。打了十几年仗，总算打到俺老家北平府地面了！' },
-  { k: 'say', bg: 'assets/images/第一章/laozhou_bread.jpg', who: '你', text: '老周，如果我说，明天咱们不仅能活着踏进大都城门，往后这座北平城还会变成大明真正的京师，天子亲自在这儿守国门，老百姓安居乐业好几百年，你信吗？' },
-  { k: 'say', bg: 'assets/images/第一章/laozhou_hands.jpg', who: '老周', note: '哈哈大笑', text: '你这后生，读过几本书，说胡话都比别人提气！不过俺信你！' },
-  { k: 'say', bg: 'assets/images/第一章/laozhou_hands.jpg', who: '老周', note: '摸着骨节粗大的手，眼神柔和下来', text: '俺参军前，是山东临清州官窑里烧城砖的窑匠，叫周满仓。朝廷规矩叫「物勒工名」，每一块送去修京城城墙的大青砖，都要印上窑匠的真名实姓。等打下大都，俺就去给咱们北京城烧城砖，把俺周满仓的名字端端正正印上去……兄弟，要是明天冲城俺有个万一，这太平盛世的北京城，你替俺看着！' },
-  { k: 'say', bg: 'assets/images/第一章/laozhou_hands.jpg', who: '你', note: '把裂玉平安扣塞进贴身衣袋', text: '不用替！明天攻城，你跟紧我身后——有我在，阎王爷收不走你的命！' },
-  { k: 'narr', bg: 'assets/images/第一章/laozhou_arrow.jpg', lines: [
+  { k: 'say', bg: 'assets/images/第一章/laozhou_bread.webp', who: '同伍老兵 老周', note: '递来半块烤得焦香的麦饼', text: '常安兄弟，吃口热的吧！明日咱们先锋营就要随徐大将军合围元大都了。打了十几年仗，总算打到俺老家北平府地面了！' },
+  { k: 'say', bg: 'assets/images/第一章/laozhou_bread.webp', who: '你', text: '老周，如果我说，明天咱们不仅能活着踏进大都城门，往后这座北平城还会变成大明真正的京师，天子亲自在这儿守国门，老百姓安居乐业好几百年，你信吗？' },
+  { k: 'say', bg: 'assets/images/第一章/laozhou_hands.webp', who: '老周', note: '哈哈大笑', text: '你这后生，读过几本书，说胡话都比别人提气！不过俺信你！' },
+  { k: 'say', bg: 'assets/images/第一章/laozhou_hands.webp', who: '老周', note: '摸着骨节粗大的手，眼神柔和下来', text: '俺参军前，是山东临清州官窑里烧城砖的窑匠，叫周满仓。朝廷规矩叫「物勒工名」，每一块送去修京城城墙的大青砖，都要印上窑匠的真名实姓。等打下大都，俺就去给咱们北京城烧城砖，把俺周满仓的名字端端正正印上去……兄弟，要是明天冲城俺有个万一，这太平盛世的北京城，你替俺看着！' },
+  { k: 'say', bg: 'assets/images/第一章/laozhou_hands.webp', who: '你', note: '把裂玉平安扣塞进贴身衣袋', text: '不用替！明天攻城，你跟紧我身后——有我在，阎王爷收不走你的命！' },
+  { k: 'narr', bg: 'assets/images/第一章/laozhou_arrow.webp', lines: [
     '北伐大军猛攻大都齐化门。你顶着如蝗箭雨第一个登上城头。',
     '就在城门洞开、残敌反扑的混战中，一支重型破甲狼牙箭直奔你后心而来——一双布满窑泥老茧的手，猛地从侧面把你撞开。',
     '重箭穿透了老周的胸膛。你的不死之身，救不了近在咫尺的生死兄弟。'
   ]},
-  { k: 'say', bg: 'assets/images/第一章/laozhou_farewell.jpg', who: '老周', note: '望着城头缓缓升起的大明日月龙旗', text: '常兄弟……北京城的城墙……替俺看着……' },
-  { k: 'narr', bg: 'assets/images/第一章/laozhou_farewell.jpg', lines: ['手腕滑脱，老周闭上了眼睛。'] },
-  { k: 'narr', bg: 'assets/images/第一章/city_wall_vow.jpg', lines: ['你第一次在战场上红了眼眶。', '钟鼓声激昂浑厚，大明日月龙旗迎风展开，胡元百年统治终结，万民欢呼的声浪如潮水般涌上城头。'] },
-  { k: 'say', bg: 'assets/images/第一章/city_wall_vow.jpg', who: '你', note: '立于城楼最高处，抚过脚下染血的城砖', text: '老周，你看见了吗？大明立起来了。' },
-  { k: 'say', bg: 'assets/images/第一章/city_wall_vow.jpg', who: '你', text: '课本上说，没有哪个王朝能逃过三百年的周期律。但这一次不一样——我在这里。我救不了你一个，但只要我活着，只要我永远不会死，我就能替你守在这座城里，守住一个永不衰败的大明！' },
+  { k: 'say', bg: 'assets/images/第一章/laozhou_farewell.webp', who: '老周', note: '望着城头缓缓升起的大明日月龙旗', text: '常兄弟……北京城的城墙……替俺看着……' },
+  { k: 'narr', bg: 'assets/images/第一章/laozhou_farewell.webp', lines: ['手腕滑脱，老周闭上了眼睛。'] },
+  { k: 'narr', bg: 'assets/images/第一章/city_wall_vow.webp', lines: ['你第一次在战场上红了眼眶。', '钟鼓声激昂浑厚，大明日月龙旗迎风展开，胡元百年统治终结，万民欢呼的声浪如潮水般涌上城头。'] },
+  { k: 'say', bg: 'assets/images/第一章/city_wall_vow.webp', who: '你', note: '立于城楼最高处，抚过脚下染血的城砖', text: '老周，你看见了吗？大明立起来了。' },
+  { k: 'say', bg: 'assets/images/第一章/city_wall_vow.webp', who: '你', text: '课本上说，没有哪个王朝能逃过三百年的周期律。但这一次不一样——我在这里。我救不了你一个，但只要我活着，只要我永远不会死，我就能替你守在这座城里，守住一个永不衰败的大明！' },
   { k: 'os', text: '——这是他六百年漫长人生里，最狂妄的一句话。' }
 ],
 

@@ -2441,16 +2441,7 @@ function plantTaixiTreesFromGLB(protosOrModel) {
     renderer.shadowMap.needsUpdate = true;
     return;
   }
-  // Keep the street trees cleanly inside the wide alleyways between expanded shops, clear of eaves and doorways.
   const spots = [
-    [ 6.00,  28.0, 1, 1.40, 1.9],
-    [-6.00,  52.2, 0, 1.44, 4.1],
-    [ 6.00,  82.1, 2, 1.54, 1.1],
-    [ 6.00, 114.5, 0, 1.44, 5.2],
-    [-6.00, 118.5, 2, 1.54, 3.6],
-    [-6.00, 147.5, 1, 1.40, 0.8],
-    [ 6.00, 166.6, 0, 1.44, 2.4],
-    [ 6.00, 190.0, 1, 1.40, 4.7],
     // 上元灯会商业广场入口两侧与四周环植（随广场整体南移 STREET_EXT）
     [-54.0, 174.0 + STREET_EXT, 0, 1.72, .6],
     [ 54.0, 174.0 + STREET_EXT, 0, 1.72, 2.5],
@@ -3013,10 +3004,6 @@ function placeMingLanternSystem() {
     [-81.0, 268.0 + STREET_EXT], [81.0, 268.0 + STREET_EXT], [-81.0, 301.0 + STREET_EXT], [81.0, 301.0 + STREET_EXT],
     [-45.0, 308.5 + STREET_EXT], [45.0, 308.5 + STREET_EXT], [0, 308.5 + STREET_EXT]
   ];
-  const streetTreeSpots = [
-    [6.00, 28.0], [-6.00, 52.2], [6.00, 82.1], [6.00, 114.5], [-6.00, 118.5], [-6.00, 147.5], [6.00, 166.6], [6.00, 190.0]
-  ];
-
   // 北门(z=-24.0)与南门(z=166.0+STREET_EXT)门楼双灯笼光晕、门洞暖地光及门柱系绳古铜环（x = ±4.875, y = 7.08）
   const gateRingMat = new T.MeshStandardMaterial({ color: 0xc9963a, roughness: 0.34, metalness: 0.72 });
   [-24.0, 166.0 + STREET_EXT].forEach((gz, gi) => {
@@ -3078,7 +3065,7 @@ function placeMingLanternSystem() {
     const ropeMat = new T.MeshStandardMaterial({ color: 0x38110c, roughness: 0.92, metalness: 0.0 });
     let spanIdx = 0;
 
-    function addAnchoredFestoon(pA, pB, sag, tList, scList, avoidTrees) {
+    function addAnchoredFestoon(pA, pB, sag, tList, scList) {
       const mid = new T.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
       mid.y -= sag * 2.0;
       const curve = new T.QuadraticBezierCurve3(pA, mid, pB);
@@ -3088,7 +3075,6 @@ function placeMingLanternSystem() {
       const curSpan = spanIdx++;
       tList.forEach((u, ui) => {
         const pt = curve.getPoint(u);
-        if (avoidTrees && streetTreeSpots.some(([tx, tz]) => Math.hypot(pt.x - tx, pt.z - tz) < 2.35)) return;
         const scBase = Array.isArray(scList) ? scList[ui] : scList;
         const sc = scBase * 1.45;
         const lObj = proto.clone();
@@ -3107,8 +3093,7 @@ function placeMingLanternSystem() {
         new T.Vector3(+(STREET_X - 0.21), ANCHOR_Y, z),
         0.50,
         [0.14, 0.32, 0.50, 0.68, 0.86],
-        [0.88, 0.96, 1.06, 0.96, 0.88],
-        false
+        [0.88, 0.96, 1.06, 0.96, 0.88]
       );
     });
 
@@ -3120,8 +3105,7 @@ function placeMingLanternSystem() {
           new T.Vector3(x, ANCHOR_Y, streetZ[i + 1] - 0.19),
           0.33,
           [0.26, 0.50, 0.74],
-          0.76,
-          true
+          0.76
         );
       }
       addAnchoredFestoon(
@@ -3129,16 +3113,14 @@ function placeMingLanternSystem() {
         new T.Vector3(x, ANCHOR_Y, streetZ[0] - 0.18),
         0.24,
         [0.50],
-        0.86,
-        false
+        0.86
       );
       addAnchoredFestoon(
         new T.Vector3(x, ANCHOR_Y, streetZ[streetZ.length - 1] + 0.18),
         new T.Vector3(s * 4.875, ANCHOR_Y, 165.92 + STREET_EXT),
         0.26,
         [0.50],
-        0.86,
-        false
+        0.86
       );
     });
 
@@ -3148,8 +3130,7 @@ function placeMingLanternSystem() {
         new T.Vector3(s * 15.3, PLAZA_ANCHOR_Y, 170.5 + STREET_EXT),
         0.36,
         [0.32, 0.66],
-        0.88,
-        false
+        0.88
       );
     });
     addAnchoredFestoon(
@@ -3157,8 +3138,7 @@ function placeMingLanternSystem() {
       new T.Vector3(15.3, PLAZA_ANCHOR_Y, 170.5 + STREET_EXT),
       0.62,
       [0.14, 0.32, 0.50, 0.68, 0.86],
-      [0.92, 1.00, 1.12, 1.00, 0.92],
-      false
+      [0.92, 1.00, 1.12, 1.00, 0.92]
     );
     const plazaLeftChain = [[-15.3, 170.5 + STREET_EXT], [-57, 169.0 + STREET_EXT], [-81, 196.0 + STREET_EXT], [-81, 232.0 + STREET_EXT], [-81, 268.0 + STREET_EXT], [-81, 301.0 + STREET_EXT], [-45, 308.5 + STREET_EXT], [0, 308.5 + STREET_EXT]];
     const plazaRightChain = [[15.3, 170.5 + STREET_EXT], [57, 169.0 + STREET_EXT], [81, 196.0 + STREET_EXT], [81, 232.0 + STREET_EXT], [81, 268.0 + STREET_EXT], [81, 301.0 + STREET_EXT], [45, 308.5 + STREET_EXT], [0, 308.5 + STREET_EXT]];
@@ -3170,8 +3150,7 @@ function placeMingLanternSystem() {
           new T.Vector3(bx, PLAZA_ANCHOR_Y, bz),
           0.62,
           [0.24, 0.50, 0.76],
-          0.92,
-          false
+          0.92
         );
       }
     });
@@ -3237,14 +3216,17 @@ function buildStreet() {
     return tex;
   };
   const groundTex = makeSlabTex(92, 112);
-  const roadTex = makeSlabTex(4.6, 62);
+  const roadWidth = 20.4;
+  const roadTex = makeSlabTex(4.6 * roadWidth / 22.5, 62);
   const plazaTex = makeSlabTex(36, 30);
   const ground = new T.Mesh(new T.PlaneGeometry(760, 940), new T.MeshLambertMaterial({ color: 0xe6e2d8, map: groundTex }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(0, -.02, 165); ground.receiveShadow = true; scene.add(ground);
-  // 1.5x 等比加宽并南延主街青石路面（宽 22.5 米，北延至 z = -66 衔接北门外开场，南达南门 z = 232.0）
-  const road = new T.Mesh(new T.PlaneGeometry(22.5, 236 + STREET_EXT), new T.MeshLambertMaterial({ color: 0xf4f1ea, map: roadTex }));
+  // 路面收窄，沿街门牌、灯柱与台阶沿用原坐标。
+  const road = new T.Mesh(new T.PlaneGeometry(roadWidth, 236 + STREET_EXT), new T.MeshLambertMaterial({ color: 0xf4f1ea, map: roadTex }));
   road.rotation.x = -Math.PI / 2; road.position.set(0, .01, 52 + STREET_EXT * 0.5); road.receiveShadow = true; scene.add(road);
-  [-11.4, 11.4].forEach(x => box(.46, .30, 182 + STREET_EXT, mat('#6a665d'), x, .13, 71.0 + STREET_EXT * 0.5));
+  // 边石与路面齐平，避免遮挡两侧地面标牌。
+  const curbX = roadWidth / 2 + .15;
+  [-curbX, curbX].forEach(x => box(.46, .04, 182 + STREET_EXT, mat('#6a665d'), x, 0, 71.0 + STREET_EXT * 0.5));
 
   // 1.5x 等比放大上元灯会商业广场（随主街南移至 z = 232.0..380.0，宽 174 米）
   const plaza = new T.Mesh(new T.PlaneGeometry(174, 148), new T.MeshLambertMaterial({ color: 0xf6f0e4, map: plazaTex }));
@@ -3261,7 +3243,7 @@ function buildStreet() {
   glbLoads.push(placeMingGate('assets/models/South_Gate.glb?v=20261123aa', 'south_gate', 166.0 + STREET_EXT, 0));
   glbLoads.push(placeMingLanternSystem());
 
-  for (let z = -15; z <= 156 + STREET_EXT; z += 10.5) box(22.2, .014, .30, mat('#6e6a61'), 0, .03, z);
+  for (let z = -15; z <= 156 + STREET_EXT; z += 10.5) box(roadWidth - .3, .014, .30, mat('#6e6a61'), 0, .03, z);
 
   D.shops.forEach(cfg => makeBuilding(cfg, true));
   (D.extraShops || []).forEach(cfg => {
@@ -4080,7 +4062,7 @@ function updateFloorNav() {
 let meshWorker;
 function reduceForDisplay(data) {
   if (location.protocol === 'file:' || !window.Worker || meshWorker === null) return reduceStreetMesh(data);
-  if (!meshWorker) meshWorker = new Worker('street-mesh.js?v=20261214-market');
+  if (!meshWorker) meshWorker = new Worker('street-mesh.js?v=20261214-colors');
   return new Promise((resolve, reject) => {
     meshWorker.onmessage = e => resolve(e.data);
     meshWorker.onerror = event => {
@@ -4647,10 +4629,28 @@ function drawInteriorProcedural(cfg) {
 }
 
 /* ================= 幕布（开场 / 章节剧情 / 尾声） ================= */
+// 只保留当前及接下来的三张不同剧照，跳过连续对白重复使用的背景。
+const introImages = new Map();
+function warmIntroImages() {
+  const wanted = new Set();
+  for (let i = seqIdx; i < seq.length && wanted.size < 4; i++) {
+    if (seq[i].bg) wanted.add(seq[i].bg);
+  }
+  for (const url of introImages.keys()) if (!wanted.has(url)) introImages.delete(url);
+  for (const url of wanted) {
+    if (introImages.has(url)) continue;
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = encodeURI(url);
+    introImages.set(url, image);
+    image.decode().catch(() => introImages.delete(url));
+  }
+}
 function renderCurtain(item) {
   if (!item) return;
   const nextImage = seq[seqIdx + 1]?.bg;
-  if (nextImage && item.k !== 'title') new Image().src = encodeURI(nextImage);
+  if (seq === D.intro) warmIntroImages();
+  else if (nextImage && item.k !== 'title') new Image().src = encodeURI(nextImage);
   // 抉择分支占位：按第三章的选择插入不同段落
   if (item.k === 'branch' || item.k === 'branch2' || item.k === 'branch3') {
     let ins = [];
@@ -4666,7 +4666,6 @@ function renderCurtain(item) {
     const shadeOverlay = item.k === 'title'
       ? 'radial-gradient(ellipse at 50% 50%,rgba(20,15,11,.34) 0%,rgba(20,15,11,.12) 55%,rgba(20,15,11,.38) 100%)'
       : 'linear-gradient(rgba(23,19,16,.42),rgba(23,19,16,.78))';
-    curtain.style.background = '';
     curtain.style.backgroundColor = '#171310';
     curtain.style.backgroundImage = shadeOverlay + ',url("' + encodeURI(item.bg) + '")';
     curtain.style.backgroundPosition = 'center, center';
@@ -4728,6 +4727,7 @@ async function jumpToChapter2(withStory = false) {
   if (phase !== 'intro' && phase !== 'streetIntro') return;
   cancelAnimationFrame(holdRAF);
   phase = 'loading';
+  introImages.clear();
   hide($('btnSkipToCh2'));
   hide(cardMask);
   show(curtain);
@@ -4748,7 +4748,6 @@ async function jumpToChapter2(withStory = false) {
 }
 function advanceCurtain(force) {
   if (phase === 'loading') return;
-  if (!scene) setTimeout(prepareStreet, 0);
   const cur = seq[seqIdx];
   if (cur) {
     if (cur.k === 'hold' && !cur._done) return;
@@ -4767,7 +4766,11 @@ function advanceCurtain(force) {
   if (seqIdx < seq.length) { renderCurtain(seq[seqIdx]); return; }
   const next = curtain.dataset.next;
   hide(curtain);
-  if (next === 'montage') beginCurtain(D.montage, 'dark', 'street');
+  if (next === 'montage') {
+    introImages.clear();
+    beginCurtain(D.montage, 'dark', 'street');
+    setTimeout(prepareStreet, 0);
+  }
   else if (next === 'street') jumpToChapter2(true);
   else if (next === 'walk') { clearKeys(); phase = 'street'; paused = false; show(hud); }
   else if (next === 'ch3') beginCurtain(D.ch3, 'dark', 'ch4');
@@ -5472,7 +5475,6 @@ function init() {
     }
   };
   window.__GAME_BOOT__.ready();
-  setTimeout(prepareStreet, 350);
 }
 function startStreetIntro() {
   phase = 'streetIntro'; paused = true;
