@@ -1,10 +1,5 @@
 // 只处理显示副本。原模型的顶点、骨骼和碰撞网格留在主线程。
-function reduceStreetMesh({ indices, xyz, walkerError }) {
-  if (walkerError) {
-    const [draw] = MeshoptSimplifier.simplify(indices, xyz, 3, Math.floor(indices.length / 30) * 3,
-      walkerError, ['LockBorder', 'ErrorAbsolute']);
-    return { draw };
-  }
+function reduceStreetMesh({ indices, xyz }) {
   const [reduced] = MeshoptSimplifier.simplify(indices, xyz, 3, Math.floor(indices.length / 60) * 3,
     .025, ['ErrorAbsolute', 'LockBorder', 'Permissive', 'Prune']);
   const draw = reduced.length ? reduced : indices;

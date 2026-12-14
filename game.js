@@ -2428,9 +2428,19 @@ function extractTaixiTrees(model) {
   }
   return protos;
 }
+const streetTrees = [];
 function plantTaixiTreesFromGLB(protosOrModel) {
   const protos = Array.isArray(protosOrModel) ? protosOrModel : extractTaixiTrees(protosOrModel);
   if (!protos.length) return;
+  if (streetTrees.length) {
+    for (const { slot, idx } of streetTrees) {
+      slot.remove(slot.children[0]);
+      slot.add(protos[idx % protos.length].clone());
+      registerStatic(slot, null, false);
+    }
+    renderer.shadowMap.needsUpdate = true;
+    return;
+  }
   // Keep the street trees cleanly inside the wide alleyways between expanded shops, clear of eaves and doorways.
   const spots = [
     [ 6.00,  28.0, 1, 1.40, 1.9],
@@ -2466,7 +2476,9 @@ function plantTaixiTreesFromGLB(protosOrModel) {
     trunkCol.name = '树池护柱';
     trunkCol.userData.skipTimeTint = true;
     registerSolidWalls(trunkCol);
-    const tree = protos[idx % protos.length].clone();
+    const tree = new T.Group();
+    tree.add(protos[idx % protos.length].clone());
+    streetTrees.push({ slot: tree, idx });
     tree.position.set(x, .18, z);
     tree.scale.setScalar(sc);
     tree.rotation.y = rot;
@@ -3267,152 +3279,44 @@ function buildStreet() {
     }
   });
 
-  // 竹纹袍路人沿北门与南门之间往返，实例共用模型几何与材质。
-  walkerLoads.push(loadGLB('assets/models/Bamboo_Robe_Chibi.glb', 'bamboo_robe_chibi').then(prototype => {
-    prototype.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-    for (let i = 0; i < 1; i++) {
-      const person = prototype.clone(true);
+  // 行走路线和动画相位由同一个节点控制，高清模型就绪后直接跟随当前步伐。
+  function addWalker(key, x, z, dir, speed, phase, rig) {
+    const obj = new T.Group(), far = new T.Group();
+    obj.position.set(x, 0, z);
+    obj.rotation.y = dir > 0 ? 0 : Math.PI;
+    obj.add(far);
+    scene.add(obj);
+    const sh = groundShadow(scene, x, z, 1.02, .88, .55);
+    const w = { key, obj, far, sh, x, z, dir, speed, phase, limbs: [] };
+    walkers.push(w);
+    walkerLoads.push(loadGLB('', key).then(person => {
+      person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
       person.updateMatrixWorld(true);
       const bounds = new T.Box3().setFromObject(person);
-      person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
+      const height = key === 'peony_fan_walker' ? PEONY_WALKER_HEIGHT : WALKER_HEIGHT;
+      person.scale.multiplyScalar(height / Math.max(.01, bounds.max.y - bounds.min.y));
       person.updateMatrixWorld(true);
       person.position.y -= new T.Box3().setFromObject(person).min.y;
-      const limbs = buildBambooWalkerLimbs(person);
-      const x = [-3.6, -1.8, 0, 1.8, 3.6][i % 5];
-      const z = -16 + i * 18 + (i >= 3 ? 18 : 0);
-      person.position.x = x; person.position.z = z;
-      scene.add(person);
-      const sh = groundShadow(scene, x, z, 1.02, .88, .55);
-      walkers.push({ obj: person, sh, x, z, dir: i % 2 ? -1 : 1, speed: 1.35 + (i % 3) * .18, phase: i * 1.3, limbs, baseY: person.position.y });
-    }
-  }));
-  walkerLoads.push(loadGLB('assets/models/peony-fan-walker.glb', 'peony_fan_walker').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-    person.updateMatrixWorld(true);
-    const bounds = new T.Box3().setFromObject(person);
-    person.scale.multiplyScalar(PEONY_WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
-    person.updateMatrixWorld(true);
-    person.position.y -= new T.Box3().setFromObject(person).min.y;
-    const mixer = new T.AnimationMixer(person);
-    if (person.userData.walkClip) mixer.clipAction(person.userData.walkClip).play();
-    const x = .8, z = 38;
-    person.position.x = x; person.position.z = z;
-    scene.add(person);
-    const sh = groundShadow(scene, x, z, 1.02, .88, .55);
-    walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.45, phase: 0, limbs: [], mixer, baseY: person.position.y });
-  }));
-  walkerLoads.push(loadGLB('assets/models/Changan_Chibi.glb', 'changan_chibi').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-    person.updateMatrixWorld(true);
-    const bounds = new T.Box3().setFromObject(person);
-    person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
-    person.updateMatrixWorld(true);
-    person.position.y -= new T.Box3().setFromObject(person).min.y;
-    const limbs = buildBambooWalkerLimbs(person);
-    const x = 2.7, z = 146;
-    person.position.x = x; person.position.z = z;
-    scene.add(person);
-    const sh = groundShadow(scene, x, z, 1.02, .88, .55);
-    walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.52, phase: 2.1, limbs, baseY: person.position.y });
-  }));
-  walkerLoads.push(loadGLB('assets/models/Apricot_Chibi.glb', 'apricot_chibi').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-    person.updateMatrixWorld(true);
-    const bounds = new T.Box3().setFromObject(person);
-    person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
-    person.updateMatrixWorld(true);
-    person.position.y -= new T.Box3().setFromObject(person).min.y;
-    const limbs = buildApricotWalkerLimbs(person);
-    const x = -2.7, z = 128;
-    person.position.x = x; person.position.z = z;
-    scene.add(person);
-    const sh = groundShadow(scene, x, z, 1.02, .88, .55);
-    walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.4, phase: 3.2, limbs, baseY: person.position.y });
-  }));
-  walkerLoads.push(loadGLB('assets/models/BrownHairYouth.glb', 'brown_hair_youth').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-    person.updateMatrixWorld(true);
-    const bounds = new T.Box3().setFromObject(person);
-    person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
-    person.updateMatrixWorld(true);
-    person.position.y -= new T.Box3().setFromObject(person).min.y;
-    const limbs = buildYouthWalkerLimbs(person);
-    const x = -2.7, z = 110;
-    person.position.x = x; person.position.z = z;
-    scene.add(person);
-    const sh = groundShadow(scene, x, z, 1.02, .88, .55);
-    walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.48, phase: 4.1, limbs, baseY: person.position.y });
-  }));
-  walkerLoads.push(loadGLB('assets/models/Zhuyue_Chibi.glb', 'zhuyue_chibi').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-    person.updateMatrixWorld(true);
-    const bounds = new T.Box3().setFromObject(person);
-    person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
-    person.updateMatrixWorld(true);
-    person.position.y -= new T.Box3().setFromObject(person).min.y;
-    const limbs = buildZhuyueWalkerLimbs(person);
-    const x = 2.7, z = 92;
-    person.position.x = x; person.position.z = z;
-    scene.add(person);
-    const sh = groundShadow(scene, x, z, 1.02, .88, .55);
-    walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.42, phase: 5.0, limbs, baseY: person.position.y });
-  }));
-  walkerLoads.push(loadGLB('assets/models/Qingzhi_Chibi.glb', 'qingzhi_chibi').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-    person.updateMatrixWorld(true);
-    const bounds = new T.Box3().setFromObject(person);
-    person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
-    person.updateMatrixWorld(true);
-    person.position.y -= new T.Box3().setFromObject(person).min.y;
-    const limbs = buildQingzhiWalkerLimbs(person);
-    const x = -2.7, z = 74;
-    person.position.x = x; person.position.z = z;
-    scene.add(person);
-    const sh = groundShadow(scene, x, z, 1.02, .88, .55);
-    walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.46, phase: 5.7, limbs, baseY: person.position.y });
-  }));
-  walkerLoads.push(loadGLB('assets/models/RedRobeWalker.glb', 'red_robe_walker').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-    person.updateMatrixWorld(true);
-    const bounds = new T.Box3().setFromObject(person);
-    person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
-    person.updateMatrixWorld(true);
-    person.position.y -= new T.Box3().setFromObject(person).min.y;
-    const limbs = buildRedRobeWalkerLimbs(person);
-    const x = 2.7, z = 56;
-    person.position.x = x; person.position.z = z;
-    scene.add(person);
-    const sh = groundShadow(scene, x, z, 1.02, .88, .55);
-    walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.44, phase: 6.4, limbs, baseY: person.position.y });
-  }));
-  walkerLoads.push(loadGLB('assets/models/BlueRobeWalker.glb', 'blue_robe_walker').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-    person.updateMatrixWorld(true);
-    const bounds = new T.Box3().setFromObject(person);
-    person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
-    person.updateMatrixWorld(true);
-    person.position.y -= new T.Box3().setFromObject(person).min.y;
-    const limbs = buildBlueRobeWalkerLimbs(person);
-    const x = 0, z = 20;
-    person.position.x = x; person.position.z = z;
-    scene.add(person);
-    const sh = groundShadow(scene, x, z, 1.02, .88, .55);
-    walkers.push({ obj: person, sh, x, z, dir: 1, speed: 1.5, phase: 7.1, limbs, baseY: person.position.y });
-  }));
-  walkerLoads.push(loadGLB('assets/models/LavenderHanfuWalker.glb', 'lavender_hanfu_walker').then(person => {
-    person.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-    person.updateMatrixWorld(true);
-    const bounds = new T.Box3().setFromObject(person);
-    person.scale.multiplyScalar(WALKER_HEIGHT / Math.max(.01, bounds.max.y - bounds.min.y));
-    person.updateMatrixWorld(true);
-    person.position.y -= new T.Box3().setFromObject(person).min.y;
-    const limbs = buildLavenderWalkerLimbs(person);
-    const x = -1.8, z = 2;
-    person.position.x = x; person.position.z = z;
-    scene.add(person);
-    const sh = groundShadow(scene, x, z, 1.02, .88, .55);
-    walkers.push({ obj: person, sh, x, z, dir: -1, speed: 1.42, phase: 7.8, limbs, baseY: person.position.y });
-  }));
+      if (rig) w.limbs.push(...rig(person));
+      if (person.userData.walkClip) {
+        w.mixer = new T.AnimationMixer(person);
+        w.mixer.clipAction(person.userData.walkClip).play();
+      }
+      person.visible = false;
+      obj.add(person);
+      w.full = person;
+    }));
+  }
+  addWalker('bamboo_robe_chibi', -3.6, -16, 1, 1.35, 0, buildBambooWalkerLimbs);
+  addWalker('peony_fan_walker', .8, 38, 1, 1.45, 0);
+  addWalker('changan_chibi', 2.7, 146, -1, 1.52, 2.1, buildBambooWalkerLimbs);
+  addWalker('apricot_chibi', -2.7, 128, -1, 1.4, 3.2, buildApricotWalkerLimbs);
+  addWalker('brown_hair_youth', -2.7, 110, 1, 1.48, 4.1, buildYouthWalkerLimbs);
+  addWalker('zhuyue_chibi', 2.7, 92, -1, 1.42, 5.0, buildZhuyueWalkerLimbs);
+  addWalker('qingzhi_chibi', -2.7, 74, 1, 1.46, 5.7, buildQingzhiWalkerLimbs);
+  addWalker('red_robe_walker', 2.7, 56, -1, 1.44, 6.4, buildRedRobeWalkerLimbs);
+  addWalker('blue_robe_walker', 0, 20, 1, 1.5, 7.1, buildBlueRobeWalkerLimbs);
+  addWalker('lavender_hanfu_walker', -1.8, 2, -1, 1.42, 7.8, buildLavenderWalkerLimbs);
 
   // 主角：开场立于北门外正中（z = -34.0），身高约 1.70 米，在 1.5x 宏大场景中清晰醒目且进出各店门洞从容自如
   player = new T.Group();
@@ -3885,7 +3789,7 @@ function updateStreet(dt, t) {
     w.z += w.dir * w.speed * dt;
     if (w.z >= 160 + STREET_EXT || w.z <= -19) { w.z = Math.max(-19, Math.min(160 + STREET_EXT, w.z)); w.dir *= -1; }
     w.obj.position.z = w.z;
-    w.obj.position.y = w.baseY + Math.abs(Math.sin(t * 8 + w.phase)) * .025;
+    w.obj.position.y = Math.abs(Math.sin(t * 8 + w.phase)) * .025;
     w.obj.rotation.y = w.dir > 0 ? 0 : Math.PI;
     w.sh.position.set(w.x, .025, w.z);
     const step = Math.sin(t * 8 + w.phase);
@@ -4172,11 +4076,11 @@ function updateFloorNav() {
 }
 
 // 按原材质合批，顶点采用模型摆放后的世界坐标。仅生成远景绘制副本。
-// 建筑和行人按队列依次处理，只保留一个计算任务。双击离线版时沿用本地计算。
+// 建筑按队列依次处理，只保留一个计算任务。双击离线版时沿用本地计算。
 let meshWorker;
 function reduceForDisplay(data) {
   if (location.protocol === 'file:' || !window.Worker || meshWorker === null) return reduceStreetMesh(data);
-  if (!meshWorker) meshWorker = new Worker('street-mesh.js?v=20261214-entry');
+  if (!meshWorker) meshWorker = new Worker('street-mesh.js?v=20261214-market');
   return new Promise((resolve, reject) => {
     meshWorker.onmessage = e => resolve(e.data);
     meshWorker.onerror = event => {
@@ -4187,7 +4091,7 @@ function reduceForDisplay(data) {
     meshWorker.postMessage(data, [data.indices.buffer, data.xyz.buffer]);
   });
 }
-async function batchSurface(parts) {
+async function batchSurface(parts, exact = false) {
   let vertices = 0, count = 0;
   for (const { geometry: g } of parts) {
     vertices += g.attributes.position.count;
@@ -4211,8 +4115,17 @@ async function batchSurface(parts) {
     for (let i = 0; i < n; i++) indices[offset++] = base + (g.index ? g.index.array[i] : i);
     base += attr.position.count;
   }
-  const { draw, remap, size, positions, distant } = await reduceForDisplay({ indices, xyz });
   const geometry = new T.BufferGeometry();
+  if (exact) {
+    geometry.setAttribute('position', new T.BufferAttribute(xyz, 3));
+    geometry.setAttribute('normal', new T.BufferAttribute(normals, 3));
+    geometry.setAttribute('uv', new T.BufferAttribute(uv, 2));
+    geometry.setIndex(new T.BufferAttribute(indices, 1));
+    const mesh = new T.Mesh(geometry, parts[0].material);
+    mesh.receiveShadow = mesh.castShadow = true;
+    return mesh;
+  }
+  const { draw, remap, size, positions, distant } = await reduceForDisplay({ indices, xyz });
   function copy(name, source, stride) {
     const data = new Float32Array(size * stride);
     for (let i = 0; i < remap.length; i++) {
@@ -4237,13 +4150,38 @@ async function batchSurface(parts) {
   return batch;
 }
 
+// 小件只合并绘制，不减面。保留原网格参与碰撞，镜头需要单独淡出的物件不合并。
+async function batchFurnishings(entry) {
+  const groups = new Map();
+  const occluders = new Set(cameraOccluderMeshes.map(item => item.mesh));
+  for (const cluster of entry.furniture) {
+    for (const child of cluster.children) child.traverseVisible(mesh => {
+      if (!mesh.isMesh || mesh.children.length || occluders.has(mesh)) return;
+      const { geometry, material } = mesh;
+      if (Array.isArray(material) || material.transparent || material.vertexColors || geometry.groups.length ||
+          geometry.attributes.position.count > 512 || !geometry.attributes.normal || mesh.matrixWorld.determinant() < 0) return;
+      if (!groups.has(material)) groups.set(material, []);
+      groups.get(material).push(mesh);
+    });
+  }
+  for (const parts of groups.values()) {
+    if (parts.length < 8) continue;
+    const mesh = await batchSurface(parts, true);
+    mesh.userData.skipTimeTint = true;
+    mesh.visible = !entry.display.visible;
+    scene.add(mesh);
+    entry.furniture.push(mesh);
+    entry.batchedParts.push(...parts);
+  }
+}
+
 const streetBatches = [];
-const walkerDraws = [];
 async function prepareDistantDraws(entry) {
   if (!window.MeshoptSimplifier?.supported) return;
   await MeshoptSimplifier.ready;
   let start = performance.now();
   const { root } = entry;
+  if (entry.display) await batchFurnishings(entry);
   const groups = new Map();
   root.updateMatrixWorld(true);
   for (const child of root.children) {
@@ -4268,53 +4206,62 @@ async function prepareDistantDraws(entry) {
   removePreview(root.name);
   entry.batch = batch;
 }
-async function prepareWalkerDraws() {
-  if (!window.MeshoptSimplifier?.supported) return;
-  await MeshoptSimplifier.ready;
-  for (const { obj: root } of walkers) {
-    root.updateMatrixWorld(true);
-    const meshes = [];
-    root.traverseVisible(mesh => { if (mesh.isMesh && !mesh.isSkinnedMesh) meshes.push(mesh); });
-    for (const mesh of meshes) {
-      const full = mesh.geometry, pos = full.attributes.position;
-      if (!full.index || full.index.count < 30000 || full.groups.length || !(pos.array instanceof Float32Array)) continue;
-      const { draw: indices } = await reduceForDisplay({
-        indices: full.index.array.slice(), xyz: pos.array.slice(), walkerError: .003 / mesh.matrixWorld.getMaxScaleOnAxis()
-      });
-      if (!indices.length || indices.length >= full.index.count) continue;
-      const far = new T.BufferGeometry();
-      for (const key in full.attributes) far.setAttribute(key, full.attributes[key]);
-      far.setIndex(new T.BufferAttribute(indices, 1));
-      walkerDraws.push({ root, mesh, full, far });
-    }
-    await new Promise(resolve => setTimeout(resolve, 0));
-  }
-}
-
 function renderStreet() {
-  for (const { root, batch, bounds } of streetBatches) {
+  for (const { root, batch, bounds, display, furniture, batchedParts } of streetBatches) {
     const distance = bounds.distanceToPoint(camera.position);
     batch.visible = distance > 24;
+    if (display) {
+      // 店外也绘制同一套陈设。靠近铺面时，整店同步切换到原件。
+      const useDisplay = batch.visible || (distance > 18 && bounds.distanceToPoint(player.position) > 18);
+      if (display.visible !== useDisplay || furniture[0]?.visible === useDisplay) {
+        display.visible = useDisplay;
+        for (const item of furniture) item.visible = !useDisplay;
+      }
+    }
+    if (!display?.visible) for (const mesh of batchedParts) mesh.visible = false;
     if (batch.visible) for (const part of batch.children) {
       const levels = part.userData.levels;
       if (levels) part.geometry = levels[distance > 85 ? 1 : 0];
     }
     root.visible = !batch.visible;
   }
-  for (const d of walkerDraws) {
-    if (d.root.visible && camera.position.distanceToSquared(d.root.position) > 100) d.mesh.geometry = d.far;
-  }
   try { renderer.render(scene, camera); }
   finally {
-    for (const d of walkerDraws) d.mesh.geometry = d.full;
-    for (const { root, batch } of streetBatches) {
+    for (const { root, batch, display, batchedParts } of streetBatches) {
+      if (!display?.visible) for (const mesh of batchedParts) mesh.visible = true;
       root.visible = true;
       batch.visible = false;
     }
   }
 }
 
-// 预览由原场景的世界坐标和材质烘焙而成。原件到达前只用其边界挡住未就绪的室内。
+// 店内陈设采用原场景世界坐标，路人的关节则跟随各自的行走节点。
+const shopDisplays = new Map();
+async function loadStreetLife() {
+  const group = await loadGLBNow('', 'street_life');
+  const trees = [];
+  for (const mesh of [...group.children]) {
+    const { shop, tree, walker, pivot, kind, side } = mesh.userData;
+    mesh.receiveShadow = true;
+    if (shop) {
+      shopDisplays.set(shop, mesh);
+      scene.add(mesh);
+    } else if (tree !== undefined) {
+      mesh.castShadow = true;
+      trees[tree] = mesh;
+    } else {
+      const w = walkers.find(item => item.key === walker);
+      w.far.add(mesh);
+      if (pivot) {
+        mesh.position.fromArray(pivot);
+        w.limbs.push({ pivot: mesh, kind, side });
+      }
+    }
+  }
+  plantTaixiTreesFromGLB(trees);
+}
+
+// 原件到达前只用建筑边界挡住未就绪的室内。
 const previews = new Map();
 async function loadStreetPreview() {
   const group = await loadGLBNow('', 'street_entry');
@@ -4343,7 +4290,6 @@ function removePreview(name) {
   if (!previews.size) mesh.material.dispose();
 }
 let drawQueue = Promise.resolve();
-const interiors = [];
 function registerStatic(root, placeholder, building = true) {
   root.updateMatrixWorld(true);
   root.traverse(node => { node.matrixAutoUpdate = false; });
@@ -4354,14 +4300,12 @@ function registerStatic(root, placeholder, building = true) {
     if (index !== -1) exteriorShopBounds.splice(index, 1);
     const batch = previews.get(root.name);
     if (batch) {
-      const entry = { root, batch, bounds: new T.Box3().setFromObject(root) };
+      const entry = { root, batch, bounds: new T.Box3().setFromObject(root),
+        display: shopDisplays.get(root.name), batchedParts: [], furniture: root.children.filter(o => o.name === 'furn-cluster') };
       streetBatches.push(entry);
       drawQueue = drawQueue.then(() => prepareDistantDraws(entry)).catch(console.error);
     }
     if (Math.abs(root.position.z - camera.position.z) < 55) renderer.shadowMap.needsUpdate = true;
-  }
-  for (const obj of root.children) {
-    if (obj.name === 'furn-cluster') interiors.push({ obj, bounds: new T.Box3().setFromObject(obj) });
   }
 }
 
@@ -4404,9 +4348,10 @@ function updateDistanceCulling(dt) {
   _cullTimer = 0.1;
   const cp = camera.position;
   if (timeMode !== 'day') updateStreetLights();
-  for (const f of interiors) f.obj.visible = f.bounds.distanceToPoint(cp) < 23;
   for (const w of walkers) {
-    w.sh.visible = w.obj.visible = cp.distanceToSquared(w.obj.position) < 26 * 26;
+    if (!w.full) continue;
+    w.full.visible = cp.distanceToSquared(w.obj.position) < 12 * 12;
+    w.far.visible = !w.full.visible;
   }
 }
 
@@ -4788,7 +4733,10 @@ async function jumpToChapter2(withStory = false) {
   show(curtain);
   curtain.style.background = '#171310';
   curtainInner.innerHTML = '<h1 class="c-title">京师烟火</h1><div class="c-sub">第二章 · 万历三十三年</div>';
-  curtainNext.textContent = streetStatus;
+  curtainInner.insertAdjacentHTML('beforeend',
+    '<div class="hold-bar"><i id="streetFill"></i></div><div class="c-hint" role="status" id="streetProgress"></div>');
+  curtainNext.textContent = '';
+  streetStage(streetPercent);
   if (!(await prepareStreet())) return;
   if (withStory) { startStreetIntro(); return; }
   cardMask.dataset.from = '';
@@ -5375,10 +5323,13 @@ function showEndCard() {
 }
 
 /* ================= 启动 ================= */
-let streetStatus = '正在载入街景…';
-function streetStage(message) {
-  streetStatus = message;
-  if (phase === 'loading') curtainNext.textContent = message;
+let streetPercent = 0;
+function streetStage(percent) {
+  streetPercent = percent;
+  if (phase !== 'loading') return;
+  $('streetFill').style.width = percent + '%';
+  const label = percent < 90 ? '正在载入街市、行人与店内陈设' : '即将进入京师';
+  $('streetProgress').textContent = label + ' · ' + percent + '%';
 }
 function prepareStreet() {
   if (!streetReady) streetReady = loadStreet().catch(err => {
@@ -5397,16 +5348,17 @@ async function loadStreet() {
   });
   glbLoads.push(placeWellGLB(WELL_X, WELL_Z));
   getSharedDracoLoader();
-  glbLoads.push(loadStreetPreview());
+  glbLoads.push(loadStreetPreview(), loadStreetLife());
   const buildings = Promise.allSettled(buildingLoads);
-  const people = Promise.allSettled(walkerLoads);
+  Promise.allSettled(walkerLoads).then(results => {
+    for (const item of results) if (item.status === 'rejected') console.warn('路人沿用远景模型', item.reason);
+  });
   buildingLoads.length = walkerLoads.length = 0;
   let done = 0;
   await Promise.all(glbLoads.map(p => p.then(() => {
-    streetStage('正在载入街景 · ' + (++done) + '/' + glbLoads.length);
+    streetStage(Math.round(++done * 90 / glbLoads.length));
   })));
   glbLoads.length = 0;
-  streetStage('即将进入京师…');
   updateDistanceCulling(1);
   renderStreet();
   // 在幕布后决定三维画布分辨率，避免行走中重建显存缓冲区。
@@ -5414,6 +5366,7 @@ async function loadStreet() {
   for (let i = 0; i < 6; i++) {
     const now = await new Promise(resolve => requestAnimationFrame(resolve));
     times.push(now);
+    streetStage(90 + Math.round((i + 1) * 10 / 6));
     renderStreet();
   }
   const intervals = times.slice(2).map((t, i) => t - times[i + 1]).sort((a, b) => a - b);
@@ -5426,7 +5379,7 @@ async function loadStreet() {
   pumpModels();
   loadStreetLight().catch(console.error);
   buildings.then(() => T.__warmStreetBVH()).catch(console.error);
-  Promise.all([buildings, people]).then(() => drawQueue).then(prepareWalkerDraws)
+  buildings.then(() => drawQueue)
     .catch(console.error).finally(() => meshWorker?.terminate());
   requestAnimationFrame(animate);
   return true;
